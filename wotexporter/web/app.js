@@ -58,15 +58,39 @@ async function job(name, args) {
 }
 
 let state, tanks = [], tank = null, sel = {}, tiers = new Set(), viewer, effects = null, project = null, loadSeq = 0;
+let mode = 'export', source = '', modded = null; // source : mod affiché, vide pour les fichiers du jeu
 
 // ---------------------------------------------------------------- onglets
 function tab(name) {
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === name);
-  for (const m of document.querySelectorAll('main')) m.hidden = m.id !== `tab-${name}`;
+  for (const m of document.querySelectorAll('main')) m.hidden = m.id !== `tab-${name === 'modded' ? 'export' : name}`;
+  if (name === 'export' || name === 'modded') setMode(name);
   if (name === 'back') guard(loadProjects)();
   if (name === 'mods') guard(loadInstalls)();
   const guide = document.querySelector('#tab-help iframe');
   if (name === 'help' && !guide.src) guide.src = guide.dataset.src;
+}
+
+/** Les onglets « WoT » et « Mods » partagent le viewer : seule la liste de gauche change. */
+function setMode(name) {
+  $('game-list').hidden = name !== 'export';
+  $('modded-list').hidden = name !== 'modded';
+  if (name !== mode) {
+    mode = name;
+    clearView();
+  }
+  if (name === 'modded' && !modded && state.game) guard(loadModded)();
+}
+function clearView() {
+  loadSeq++;
+  tank = null;
+  source = '';
+  viewer?.clear();
+  viewer?.draw();
+  $('config').hidden = $('pick').hidden = true;
+  $('view-title').replaceChildren();
+  $('view-empty').textContent = mode === 'modded' ? 'Choisis un char modifié dans la liste' : 'Choisis un char dans la liste';
+  for (const b of document.querySelectorAll('.tank')) b.setAttribute('aria-selected', 'false');
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 
@@ -95,14 +119,19 @@ function renderList() {
 const fill = (s, items, value) => { s.replaceChildren(...items.map(([v, t]) => el('option', { value: v }, t))); if (value != null) s.value = value; };
 const skinName = s => s === 'default' ? 'Char de base' : s.replace(`${tank?.tag}_`, '').replace(/_/g, ' ');
 
-async function selectTank(id) {
-  tank = await api('tank', { id });
-  for (const b of document.querySelectorAll('.tank')) b.setAttribute('aria-selected', b.dataset.id === id);
-  fill($('s-skin'), ['default', ...tank.skins].map(s => [s, skinName(s)]), 'default');
-  fill($('s-state'), Object.entries(state.states), 'undamaged');
-  fill($('s-turret'), tank.turrets.map(t => [t.tag, t.name]), tank.turrets.at(-1).tag);
-  fill($('s-chassis'), tank.chassis.map(t => [t.tag, t.name]), tank.chassis.at(-1).tag);
+/** `mod` : ligne de la liste des chars modifiés, absente pour un char du jeu. */
+async function selectTank(id, mod, from = '') {
+  const t = await api('tank', { id, source: from });
+  tank = t;
+  source = from;
+  for (const b of document.querySelectorAll('.tank')) b.setAttribute('aria-selected', mod ? b.entry === mod : b.dataset.id === id);
+  fill($('s-skin'), ['default', ...tank.skins].map(s => [s, skinName(s)]), mod?.skin || 'default');
+  fill($('s-state'), Object.entries(state.states), mod?.state || 'undamaged');
+  fill($('s-turret'), tank.turrets.map(t => [t.tag, t.name]), mod?.turret || tank.turrets.at(-1).tag);
+  fill($('s-chassis'), tank.chassis.map(t => [t.tag, t.name]), mod?.chassis || tank.chassis.at(-1).tag);
   fillGuns();
+  if (mod?.gun) $('s-gun').value = mod.gun;
+  $('o-seg').checked = !!mod?.segments;
   $('config').hidden = false;
   $('export-out').replaceChildren();
   await show(false);
@@ -114,14 +143,14 @@ function fillGuns() {
 
 async function show(keep) {
   const mine = ++loadSeq;
-  sel = { tank_id: tank.id, skin: $('s-skin').value, state: $('s-state').value, turret: $('s-turret').value, gun: $('s-gun').value, chassis: $('s-chassis').value };
+  sel = { tank_id: tank.id, skin: $('s-skin').value, state: $('s-state').value, turret: $('s-turret').value, gun: $('s-gun').value, chassis: $('s-chassis').value, source };
   $('view-empty').textContent = 'Chargement du modèle';
   const buf = await (await request('/api/scene', { method: 'POST', body: JSON.stringify(sel) })).arrayBuffer();
   if (mine !== loadSeq) return;
   $('pick').hidden = true;
   const head = viewer.load(buf, keep);
   $('view-empty').textContent = head.parts.length ? '' : "Ce modèle n'est pas présent dans les fichiers de ton jeu.";
-  $('view-title').replaceChildren(tank.name, el('small', {}, `Tier ${ROMAN[tank.tier]}, ${tank.nationName}${sel.skin === 'default' ? '' : ', ' + skinName(sel.skin)}`));
+  $('view-title').replaceChildren(tank.name, el('small', {}, `Tier ${ROMAN[tank.tier]}, ${tank.nationName}${sel.skin === 'default' ? '' : ', ' + skinName(sel.skin)}${source ? ', version modifiée' : ''}`));
   $('parts').replaceChildren(...head.parts.map(p => el('label', { class: 'part', title: p.model },
     el('input', { type: 'checkbox', checked: true, onchange: e => viewer.show(p.part, e.target.checked) }),
     partName(p.part) + (p.fallback ? ' (char de base)' : ''),
@@ -140,6 +169,38 @@ function picked(h) {
   const rows = [['Matériau', h.mat.identifier], ['Shader', h.mat.fx], ...Object.entries(h.mat.textures).map(([k, v]) => [k, v])];
   $('pick').replaceChildren(el('strong', {}, `${partName(h.part)}, ${h.name}`), el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));
 }
+
+// ---------------------------------------------------------------- chars modifiés
+async function loadModded() {
+  modded = await job('modded', {});
+  const box = $('modded');
+  box.replaceChildren();
+  for (const s of modded) {
+    box.append(el('h3', { title: s.path }, s.name, s.added ? el('button', { title: 'Retirer de la liste, sans supprimer les fichiers', onclick: guard(async () => { await api('mod_source', { path: s.path, remove: true }); await loadModded(); }) }, 'Retirer') : null));
+    const line = e => {
+      const style = e.skin === 'default' ? 'Char de base' : e.skin.replace(`${e.tank.tag}_`, '').replace(/_/g, ' ');
+      const b = el('button', { class: 'tank', role: 'option', 'aria-selected': 'false', title: `${e.tank.tag} : ${e.parts.map(partName).join(', ')}`, onclick: guard(() => selectTank(e.tank.id, e, s.path)) },
+        el('span', { class: 't' }, ROMAN[e.tank.tier] || e.tank.tier), el('span', {}, e.tank.name, el('small', {}, style)), el('span', { class: 'c' }, [e.kind === 'model' ? '' : 'Textures', e.state === 'destroyed' ? 'Épave' : ''].filter(Boolean).join(', ')));
+      b.entry = e;
+      return b;
+    };
+    box.append(...s.tanks.filter(e => e.kind === 'model').map(line), ...s.tanks.filter(e => e.kind !== 'model').map(line));
+    if (s.error) box.append(el('p', { class: 'muted' }, s.error));
+    else if (s.unknown.length) box.append(el('p', { class: 'muted' }, `Chars absents de cette version du jeu : ${s.unknown.join(', ')}`));
+    else if (!s.tanks.length) box.append(el('p', { class: 'muted' }, 'Aucun char modifié ici.'));
+  }
+  if (!modded.length) box.append(el('p', { class: 'muted' }, 'Aucun char modifié dans res_mods ni dans mods. Ajoute un dossier ou un .wotmod.'));
+  clearView();
+}
+const addSource = kind => guard(async () => {
+  const { path } = await api('pick', { kind });
+  if (!path) return;
+  await api('mod_source', { path });
+  await loadModded();
+});
+$('m-folder').onclick = addSource('folder');
+$('m-file').onclick = addSource('mod');
+$('m-refresh').onclick = guard(loadModded);
 
 // ---------------------------------------------------------------- export
 const notes = (w = [], f = []) => el('ul', { class: 'notes' }, ...f.map(x => el('li', { class: 'f' }, el('b', {}, 'Corrigé'), el('span', {}, x))), ...w.map(x => el('li', { class: 'w' }, el('b', {}, 'À vérifier'), el('span', {}, x))));
@@ -176,8 +237,8 @@ async function openProject(p, file) {
   const nm = s => s === 'default' ? 'Le char de base' : `Le style ${s.replace(`${d.tag}_`, '').replace(/_/g, ' ')}`;
   fill($('b-skin'), ['default', ...d.skins].map(s => [s, nm(s)]), p.selection.skin);
   $('b-parts').replaceChildren(...p.parts.map(x => el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: true, value: x }), partName(x))));
-  fill($('b-gunfx'), [['', `Inchangé${gun?.effects ? ` (${gun.effects})` : ''}`], ...effects.guns.map(x => [x, x])], '');
-  fill($('b-exhaust'), [['', `Inchangé${d.hull.exhaust ? ` (${d.hull.exhaust})` : ''}`], ...effects.exhaust.map(x => [x, x === 'null' ? 'Aucune fumée' : x])], '');
+  fill($('b-gunfx'), [['', `Inchangé${p.effects.gunEffect || gun?.effects ? ` (${p.effects.gunEffect || gun.effects})` : ''}`], ...effects.guns.map(x => [x, x])], '');
+  fill($('b-exhaust'), [['', `Inchangé${p.effects.exhaust || d.hull.exhaust ? ` (${p.effects.exhaust || d.hull.exhaust})` : ''}`], ...effects.exhaust.map(x => [x, x === 'null' ? 'Aucune fumée' : x])], '');
   $('convert-out').replaceChildren();
   $('back-opts').hidden = false;
   for (const b of document.querySelectorAll('.project')) b.setAttribute('aria-pressed', b.firstChild.textContent === p.label);
@@ -253,15 +314,15 @@ $('c-save').onclick = guard(async () => {
 });
 async function openGame(path) {
   state = await job('open', { path });
-  effects = project = null;
+  effects = project = modded = null;
   $('back-opts').hidden = true;
   tanks = await api('tanks');
   const present = new Set(tanks.map(t => t.nation));
   fill($('f-nation'), [['', 'Toutes les nations'], ...Object.entries(state.nations).filter(([k]) => present.has(k)), ...[...present].filter(n => !state.nations[n]).map(n => [n, n])], '');
   renderState();
   renderList();
-  $('view-empty').textContent = 'Choisis un char dans la liste';
   tab('export');
+  clearView();
 }
 $('c-open').onclick = guard(() => openGame($('c-game').value));
 
@@ -276,7 +337,7 @@ guard(async () => {
     renderList();
   } }, r)));
   renderState();
-  viewer = new Viewer($('canvas'), async p => (await request(`/texture?p=${encodeURIComponent(p)}`)).arrayBuffer(), picked);
+  viewer = new Viewer($('canvas'), async p => (await request(`/texture?p=${encodeURIComponent(p)}&s=${encodeURIComponent(source)}`)).arrayBuffer(), picked);
   window.viewer = viewer;
   if (!state.suggested) { tab('settings'); return; }
   try { await openGame(state.suggested); } catch (e) { tab('settings'); throw e; }

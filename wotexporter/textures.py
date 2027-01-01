@@ -46,6 +46,14 @@ def dds_to_png(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def darkened(mod: bytes, original: bytes) -> bool:
+    """Texture de couleur identique à l'original mais assombrie : conversion sRGB appliquée à tort par un autre outil."""
+    a, b = (np.asarray(decode(d).convert("RGB").resize((64, 64), Image.Resampling.BOX), float) for d in (mod, original))
+    c = b / 255
+    linear = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) * 255
+    return bool(np.abs(a - b).mean() > 8 and np.abs(a - linear).mean() < 5)
+
+
 def _level(im: Image.Image, fmt: str) -> bytes:
     """Un niveau compressé, sans en-tête (l'encodeur exige des multiples de 4)."""
     w, h = im.size

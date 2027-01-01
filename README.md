@@ -1,26 +1,28 @@
-# WOT Exporter
+# Tanky Exporter WoT
 
 Exporte les chars de World of Tanks vers Blender, puis remet la version modifiée dans le jeu avec tous ses fichiers XML.
 
 ## Démarrer
 
-1. Lance `WOT Exporter.exe`. Depuis le code source, double-clique d'abord sur `compiler.bat` : il crée `dist\WOT Exporter\WOT Exporter.exe`. Pour déplacer l'application, déplace tout le dossier `WOT Exporter`, pas seulement l'exécutable.
+1. Lance `Tanky Exporter WoT.exe`. Depuis le code source, double-clique d'abord sur `compiler.bat` : il crée `dist\Tanky Exporter WoT\Tanky Exporter WoT.exe`. Pour déplacer l'application, déplace tout le dossier `Tanky Exporter WoT`, pas seulement l'exécutable.
 2. Choisis un char, puis **Exporter vers Blender**.
 3. Modifie-le dans Blender et enregistre.
 4. Onglet **Blender vers WoT** : **Convertir et vérifier**, puis **Installer dans le jeu**.
+
+Pour reprendre un char déjà modifié, pars de l'onglet **Mods vers Blender**.
 
 Blender doit être installé. Le guide complet, du débutant à l'avancé, est dans l'onglet **Aide** de l'application ou dans [Guide.html](wotexporter/web/aide.html).
 
 ## Envoyer l'application à un ami
 
-Envoie seulement `dist\WOT Exporter.zip`. Il l'extrait (clic droit, **Extraire tout**) et lance `WOT Exporter.exe`. Python n'est pas nécessaire. N'envoie jamais le dossier `.venv` : il ne fonctionne que sur ton PC.
+Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extraire tout**) et lance `Tanky Exporter WoT.exe`. Python n'est pas nécessaire. N'envoie jamais le dossier `.venv` : il ne fonctionne que sur ton PC.
 
 ## Où sont mes fichiers ?
 
 | Quoi | Où |
 | --- | --- |
-| Projets Blender | `Documents\WOT Exporter` (modifiable dans Réglages) |
-| Archives `.wotmod` | `Documents\WOT Exporter\mods` |
+| Projets Blender | `Documents\Tanky Exporter WoT` (modifiable dans Réglages). Si `Documents\WOT Exporter` existe déjà, il reste utilisé |
+| Archives `.wotmod` | Dossier `mods` à côté des projets |
 | Réglages, sauvegardes, journal d'erreurs | `.wotexporter` dans ton dossier utilisateur |
 | Mods installés | `res_mods\<version>` dans le dossier du jeu |
 
@@ -31,6 +33,7 @@ Envoie seulement `dist\WOT Exporter.zip`. Il l'extrait (clic droit, **Extraire t
 | `wotexporter/gamefiles.py`, `bxml.py`, `primitives.py`, `model.py`, `textures.py` | Lecture et écriture des formats du jeu |
 | `wotexporter/catalog.py` | Liste des chars, styles, modules et effets |
 | `wotexporter/exporter.py`, `importer.py`, `blender_bridge.py` | Conversions vers Blender et retour |
+| `wotexporter/mods.py` | Lecture des chars déjà modifiés (`res_mods`, `.wotmod`) |
 | `wotexporter/install.py` | Installation, sauvegarde, `.wotmod` |
 | `wotexporter/server.py`, `web/` | Interface |
 | `tests/` | `python -m pytest tests` |

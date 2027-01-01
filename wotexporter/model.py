@@ -142,6 +142,13 @@ def load(game: GameFiles, model_path: str) -> Model:
     prm_path = next((geo_base + s for s in (".primitives_processed", ".primitives") if game.exists(geo_base + s)), None)
     if not prm_path:
         raise GameError(f"Géométrie absente des fichiers du jeu : {geo_base}")
+    if visual.find("node") is None:  # certains outils de mod oublient la hiérarchie
+        root = ET.Element("node")
+        ET.SubElement(root, "identifier").text = text(visual, "renderSet/node") or "Scene Root"
+        tr = ET.SubElement(root, "transform")
+        for i, row in enumerate(("1 0 0", "0 1 0", "0 0 1", "0 0 0")):
+            ET.SubElement(tr, f"row{i}").text = row
+        visual.insert(0, root)
     nodes = read_nodes(visual)
     data = prim.Primitives(game.read(prm_path))
     meshes = []
@@ -152,9 +159,11 @@ def load(game: GameFiles, model_path: str) -> Model:
             geo = data.geometry(vname, iname, streams)
             pos = geo.vertices["pos"].astype(np.float64)
             nrm = prim.unpack_normal(geo.vertices["normal"]).astype(np.float64)
-            bones, bi, bw = [], None, None
-            if geo.skinned:
-                bones = [text(n) for n in rs.findall("node")]
+            bi = bw = None
+            bones = [text(n) for n in rs.findall("node")]
+            # Sommets au format animé mais pièce déclarée fixe (vu dans des mods) : c'est une pièce fixe.
+            rigid = not geo.skinned or len(bones) <= 1 and text(rs, "treatAsWorldSpaceObject") != "true"
+            if not rigid:
                 bi, bw = _weights(geo)
                 bi = np.clip(bi, 0, max(len(bones) - 1, 0))
                 mats = np.array([nodes[b].world if b in nodes else np.eye(4) for b in bones])
@@ -162,6 +171,7 @@ def load(game: GameFiles, model_path: str) -> Model:
                 pos = np.einsum("ni,nij->nj", np.c_[pos, np.ones(len(pos))], blend)[:, :3]
                 nrm = np.einsum("ni,nij->nj", nrm, blend[:, :3, :3])
             else:
+                bones = []
                 node = nodes.get(text(rs, "node"))
                 if node is not None:
                     pos = (np.c_[pos, np.ones(len(pos))] @ node.world)[:, :3]

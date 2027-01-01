@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guide de WOT Exporter</title>
+<title>Guide de Tanky Exporter WoT</title>
 <style>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a535b transparent; }
@@ -37,6 +37,7 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
   <a href="#kitbash">Prendre des pièces d'autres chars</a>
   <a href="#materiaux">Créer ses matériaux</a>
   <a href="#effets">Effets et points d'ancrage</a>
+  <a href="#reprendre">Reprendre un char déjà modifié</a>
   <a href="#partager">Partager un mod</a>
   <strong>Avancé</strong>
   <a href="#options">Styles, LOD, épaves</a>
@@ -50,7 +51,7 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
   <a href="#limites">Limites et versions</a>
 </nav>
 <main>
-<h1>Guide de WOT Exporter</h1>
+<h1>Guide de Tanky Exporter WoT</h1>
 <p>L'application sort un char de World of Tanks vers Blender, puis remet ta version modifiée dans le jeu. Elle écrit elle-même tous les fichiers XML : tu n'as rien à éditer à la main.</p>
 
 <h2 id="avant">Avant de commencer</h2>
@@ -159,11 +160,28 @@ Chassis, Turret, Gun     même principe
   <li><b>Changer l'effet de tir ou la fumée :</b> utilise les deux listes de l'onglet Blender vers WoT. Elles contiennent les effets utilisés par les chars de ton jeu.</li>
 </ul>
 
+<h2 id="reprendre">Reprendre un char déjà modifié</h2>
+<p>L'onglet <b>Mods vers Blender</b> rouvre des chars modifiés, faits avec cette application ou un autre outil.</p>
+<ol>
+  <li>La liste montre les chars trouvés dans toutes les versions de <code>res_mods</code> et dans les <code>.wotmod</code> du dossier <code>mods</code>. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> ou <b>Ajouter un .wotmod</b>.</li>
+  <li>Choisis un char : le viewer affiche la version modifiée.</li>
+  <li>Clique sur <b>Exporter vers Blender</b>, modifie-le, puis reviens par <b>Blender vers WoT</b> comme d'habitude.</li>
+</ol>
+<ul>
+  <li><b>« Textures »</b> à droite d'un nom : seules les textures du char changent, pas sa forme.</li>
+  <li><b>« Épave »</b> : le char détruit s'exporte à part.</li>
+  <li>Le projet garde une copie du mod de départ. Tu peux ensuite supprimer ou remplacer l'ancien mod sans rien perdre.</li>
+  <li>Les textures du mod sont remises dans le résultat. Seules celles que tu modifies sont reconverties.</li>
+  <li>Si le mod changeait l'effet de tir ou l'échappement, ce choix est conservé. Ses autres changements dans le XML du char ne le sont pas.</li>
+</ul>
+<p>C'est aussi la façon de faire passer un ancien mod à la nouvelle version du jeu : exporte-le, puis convertis-le et installe-le sans rien modifier.</p>
+<p class="note">« Textures assombries par l'outil qui l'a créé » : certains anciens outils enregistrent les couleurs trop sombres. L'application te prévient, mais garde ces textures telles quelles.</p>
+
 <h2 id="partager">Partager un mod</h2>
 <p>Après la conversion, clique sur <b>Créer un .wotmod à partager</b>. Le fichier se place dans <code>World_of_Tanks\mods\&lt;version&gt;\</code>, et se retire en le supprimant. Ne l'installe pas en plus de la version <code>res_mods</code> sur ton propre jeu.</p>
 
 <h3>Partager l'application</h3>
-<p>Envoie <code>dist\WOT Exporter.zip</code>, et non le dossier du projet. Ton ami fait un clic droit, <b>Extraire tout</b>, puis lance <code>WOT Exporter.exe</code> dans le dossier extrait. Python n'est pas nécessaire ; Blender et World of Tanks le sont. Si Windows affiche « Windows a protégé votre ordinateur », c'est parce que l'application n'est pas signée : <b>Informations complémentaires</b>, puis <b>Exécuter quand même</b>.</p>
+<p>Envoie <code>dist\Tanky Exporter WoT.zip</code>, et non le dossier du projet. Ton ami fait un clic droit, <b>Extraire tout</b>, puis lance <code>Tanky Exporter WoT.exe</code> dans le dossier extrait. Python n'est pas nécessaire ; Blender et World of Tanks le sont. Si Windows affiche « Windows a protégé votre ordinateur », c'est parce que l'application n'est pas signée : <b>Informations complémentaires</b>, puis <b>Exécuter quand même</b>.</p>
 
 <h2 id="options">Styles, LOD, épaves</h2>
 <h3>Remplacer un style ou le char de base</h3>
@@ -211,7 +229,7 @@ Chassis, Turret, Gun     même principe
 .\.venv\Scripts\python main.py
 .\.venv\Scripts\python -m pytest tests</code></pre>
 <p>Pour recompiler, double-clique sur <code>compiler.bat</code>. Il faut Python 3.12 (64 bits) et une connexion Internet la première fois.</p>
-<p>Le script recrée <code>dist\WOT Exporter</code> et son ZIP. Les tests d'aller-retour lisent le jeu sans rien y écrire ; la variable <code>WOT_TANKS</code> choisit les chars, par exemple <code>ussr:R97_Object_140|default|undamaged</code>.</p>
+<p>Le script recrée <code>dist\Tanky Exporter WoT</code> et son ZIP. Les tests d'aller-retour lisent le jeu sans rien y écrire ; la variable <code>WOT_TANKS</code> choisit les chars, par exemple <code>ussr:R97_Object_140|default|undamaged</code>.</p>
 
 <h2 id="messages">Messages de conversion</h2>
 <table>

@@ -16,6 +16,7 @@ import numpy as np
 from . import blender, model, textures
 from .catalog import Catalog
 from .gamefiles import GameError, GameFiles
+from .mods import ModFiles, model_files
 
 SWAP = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)
 
@@ -114,15 +115,16 @@ def safe_name(s: str) -> str:
 
 
 def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str | None, workspace: Path, sel: dict,
-           formats: list[str], hd: bool = True, progress=lambda *_: None) -> dict:
-    """`sel` : tank_id, chassis, turret, gun, skin, state, segments."""
+           formats: list[str], hd: bool = True, progress=lambda *_: None, effects: dict | None = None) -> dict:
+    """`sel` : tank_id, chassis, turret, gun, skin, state, segments. `game` peut être un ModFiles (char déjà modifié)."""
+    mod = game if isinstance(game, ModFiles) else None
     formats = [f for f in formats if f in ("blend", "fbx", "glb")]
     if not formats:
         raise GameError("Choisis au moins un format (.blend, .fbx ou .glb).")
     parts = catalog.resolve(**sel)
     tank = catalog.tanks[sel["tank_id"]]
     skin, state = sel.get("skin", "default"), sel.get("state", "undamaged")
-    label = safe_name(tank["tag"] + ("" if skin == "default" else f"-{skin}") + ("" if state == "undamaged" else "-epave"))
+    label = safe_name(tank["tag"] + ("" if skin == "default" else f"-{skin}") + ("" if state == "undamaged" else "-epave") + ("-mod" if mod else ""))
     folder, n = workspace / label, 2
     while folder.exists():  # ne jamais écraser un travail en cours
         folder, n = workspace / f"{label}_{n}", n + 1
@@ -131,6 +133,7 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
 
     arrays, job_parts, materials, tex_jobs, warnings = {}, [], {}, {}, []
     proj_parts = []
+    keep: set[str] = set()
     for i, p in enumerate(parts):
         progress(0.05 + 0.25 * i / len(parts), f"Lecture de {p['part']}")
         try:
@@ -173,6 +176,8 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
         job_parts.append({"part": p["part"], "offset": to_blender(np.array(p["offset"], float)).tolist(), "meshes": meshes,
                           "bones": [{"name": b, "head": to_blender(bone_head(m, b)).tolist()} for b in bones], "locators": locators(m)})
         proj_parts.append(p)
+        if mod:
+            keep |= model_files(mod, p["model"])
         if p["fallback"]:
             warnings.append(f"{p['part']} : ce style réutilise la pièce du char de base. La modifier changera aussi le char de base.")
     if not job_parts:
@@ -187,10 +192,19 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
     with ThreadPoolExecutor(min(6, os.cpu_count() or 2)) as pool:
         manifest = dict(pool.map(convert, tex_jobs.values()))
 
+    # Le mod d'origine peut être remplacé ou supprimé ensuite : le projet garde sa propre copie.
+    dark = [os.path.basename(p) for p in sorted(keep) if p.endswith("_am.dds") and mod.base.exists(p) and mod.changed(p)
+            and textures.darkened(mod.read(p), mod.base.read(p))]
+    if dark:
+        warnings.append(f"{len(dark)} textures de ce mod sont celles du jeu, mais assombries par l'outil qui l'a créé : {', '.join(dark)}.")
+    for path in sorted(keep):
+        dst = folder / "source" / mod.names[path]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(mod.read(path))
     pid = uuid.uuid4().hex[:12]
     project = {"id": pid, "version": 1, "label": folder.name, "tank": tank, "selection": sel, "parts": proj_parts,
                "textures": manifest, "materials": {k: {"identifier": v["identifier"], "fx": v["fx"], "props": v["props"]} for k, v in materials.items()},
-               "game_version": game.version, "realm": game.realm}
+               "game_version": game.version, "realm": game.realm, "source": str(mod.path) if mod else None, "effects": effects or {}}
     (folder / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=1), "utf-8")
     db.save()
     progress(0.6, "Création de la scène dans Blender")

@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WOT Exporter</title>
+<title>Tanky Exporter WoT</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports": {"three": "./lib/three.module.js"}}</script>
 </head>
 <body>
 <header>
-  <strong class="brand">WOT Exporter</strong>
+  <strong class="brand">Tanky Exporter WoT</strong>
   <nav role="tablist">
     <button role="tab" data-tab="export" aria-selected="true">WoT vers Blender</button>
+    <button role="tab" data-tab="modded" aria-selected="false">Mods vers Blender</button>
     <button role="tab" data-tab="back" aria-selected="false">Blender vers WoT</button>
     <button role="tab" data-tab="mods" aria-selected="false">Mods installés</button>
     <button role="tab" data-tab="settings" aria-selected="false">Réglages</button>
@@ -21,7 +22,14 @@
 </header>
 
 <main id="tab-export">
-  <aside class="list">
+  <aside class="list" id="modded-list" hidden>
+    <div class="filters">
+      <div class="row"><button id="m-folder">Ajouter un dossier</button><button id="m-file">Ajouter un .wotmod</button></div>
+      <button id="m-refresh">Actualiser la liste</button>
+    </div>
+    <div id="modded" class="tanks" role="listbox" aria-label="Chars modifiés"></div>
+  </aside>
+  <aside class="list" id="game-list">
     <div class="filters">
       <input id="q" type="search" placeholder="Rechercher un char" aria-label="Rechercher un char">
       <div class="row">

@@ -1,9 +1,9 @@
 ﻿# Recrée l'exécutable et le ZIP à partager. Le plus simple : double-clique sur compiler.bat.
-# Résultat : dist\WOT Exporter\WOT Exporter.exe et dist\WOT Exporter.zip
+# Résultat : dist\Tanky Exporter WoT\Tanky Exporter WoT.exe et dist\Tanky Exporter WoT.zip
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $py = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-$app = Join-Path $PSScriptRoot 'dist\WOT Exporter'
+$app = Join-Path $PSScriptRoot 'dist\Tanky Exporter WoT'
 
 # Lance un programme et renvoie $true s'il réussit. Ses messages ne sont pas pris pour des erreurs PowerShell.
 function Invoke-Tool([string]$Exe, [string[]]$Arguments, [switch]$Quiet) {
@@ -14,7 +14,7 @@ function Invoke-Tool([string]$Exe, [string[]]$Arguments, [switch]$Quiet) {
     } catch { return $false } finally { $ErrorActionPreference = $old }
 }
 
-if (Get-Process | Where-Object { $_.Path -eq "$app\WOT Exporter.exe" }) { throw 'WOT Exporter est ouvert : ferme-le, puis recommence.' }
+if (Get-Process | Where-Object { $_.Path -eq "$app\Tanky Exporter WoT.exe" }) { throw 'Tanky Exporter WoT est ouvert : ferme-le, puis recommence.' }
 
 # Un dossier .venv copié depuis un autre PC ne fonctionne pas : il est alors recréé.
 if (-not ((Test-Path $py) -and (Invoke-Tool $py @('-c', 'import sys') -Quiet))) {
@@ -33,11 +33,11 @@ if (-not (Invoke-Tool $py @('-c', 'import numpy, PIL, webview, PyInstaller') -Qu
     if (-not (Invoke-Tool $py @('-m', 'pip', 'install', '-r', 'requirements.txt'))) { throw 'Le téléchargement des composants a échoué. Vérifie la connexion Internet. Avec une version de Python très récente, installe plutôt Python 3.12.' }
 }
 
-$ok = Invoke-Tool $py @('-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--log-level', 'WARN', '--name', 'WOT Exporter', '--icon', 'icone.ico',
+$ok = Invoke-Tool $py @('-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--log-level', 'WARN', '--name', 'Tanky Exporter WoT', '--icon', 'icone.ico',
     '--add-data', 'wotexporter/web;wotexporter/web', '--add-data', 'wotexporter/blender_bridge.py;wotexporter',
     '--exclude-module', 'pytest', '--exclude-module', 'tkinter', 'main.py')
 if (-not $ok) { throw 'La compilation a échoué. Le détail est affiché au-dessus.' }
 Copy-Item wotexporter\web\aide.html "$app\Guide.html"
-Remove-Item build, 'WOT Exporter.spec' -Recurse -Force
-Compress-Archive -LiteralPath $app -DestinationPath 'dist\WOT Exporter.zip' -Force
-Write-Host "Terminé. À envoyer à tes amis : dist\WOT Exporter.zip"
+Remove-Item build, 'Tanky Exporter WoT.spec' -Recurse -Force
+Compress-Archive -LiteralPath $app -DestinationPath 'dist\Tanky Exporter WoT.zip' -Force
+Write-Host "Terminé. À envoyer à tes amis : dist\Tanky Exporter WoT.zip"

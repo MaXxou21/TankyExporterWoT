@@ -16,6 +16,7 @@ from .bxml import text
 from .catalog import Catalog
 from .exporter import SWAP, MaterialDB, bone_head, load_project, locators, safe_name, sha1, to_blender
 from .gamefiles import GameError, GameFiles
+from .mods import ModFiles
 
 from_blender = to_blender  # l'échange Y/Z est sa propre réciproque
 
@@ -275,6 +276,10 @@ class Materials:
 
     def _check_textures(self, mat: dict) -> None:
         for p in mat["props"]:
+            if p[1] == "Texture" and p[2] and isinstance(self.g, ModFiles):  # textures propres au mod de départ
+                for path in (p[2], p[2][:-4] + "_hd.dds"):
+                    if path not in self.files and self.g.has(path):
+                        self.files[self.g.real_name(path)] = self.g.read(path)
             if p[1] == "Texture" and p[2] and p[2] not in self.files and not self.g.exists(p[2]) and not self.g.mod_path(p[2]).is_file():
                 self.report.warn(f"Texture introuvable dans le jeu : {p[2]} (matériau {mat['identifier']})")
 
@@ -511,7 +516,8 @@ def build_part(game: GameFiles, part: dict, ext: dict, arr, mats: Materials, tar
 
     # Les LOD éloignés à conserver sont ceux de la cible, pas ceux du modèle de départ.
     same = target.lower() == part["model"].lower() or not game.exists(target)
-    mx = model.clone(m.model_xml) if same else game.read_xml(target)
+    base = getattr(game, "base", game)  # un mod repris n'a pas toujours de LOD : ceux du jeu font foi
+    mx = base.read_xml(target) if base.exists(target) and (keep_lods or not same) else model.clone(m.model_xml)
     mx.tag = "root"
     stem = re.sub(r"\.model$", "", target)
     for tag in ("nodefullVisual", "nodelessVisual", "visibilityBox"):
@@ -611,6 +617,10 @@ def convert(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str 
         report.warn(f"Projet créé avec la version {project['game_version']} du jeu, installation prévue pour {game.version}.")
     target_skin = opts.get("target_skin") or sel.get("skin", "default")
     targets = {p["part"]: p for p in catalog.resolve(**{**sel, "skin": target_skin})}
+    if (source.parent / "source").is_dir():
+        game = ModFiles(game, source.parent / "source")
+    kept = project.get("effects") or {}
+    opts = {**opts, **{k: opts.get(k) or kept.get(k) for k in ("gunEffect", "exhaust")}}
     wanted = opts.get("parts") or [p["part"] for p in project["parts"]]
     tag = project["tank"]["tag"]
     files: dict[str, bytes] = {}
@@ -623,7 +633,7 @@ def convert(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str 
             raise GameError("Aucune pièce WoT dans ce fichier : les empties WOT_Hull, WOT_Turret, WOT_Gun et WOT_Chassis sont introuvables.")
         folder = os.path.dirname(re.sub(r"/(normal|crash)/.*$", "/x", project["parts"][0]["model"]))
         mats = Materials(game, project, source.parent, db, ext["materials"], f"{folder}/wotexporter_{safe_name(project['label'])}", report)
-        extra_exhaust: list[str] = []
+        extra_exhaust: list[str] = list(kept.get("exhaustNodes", []))
         with np.load(os.path.join(tmp, "arrays.npz")) as npz:
             arr = {k: npz[k] for k in npz.files}
         todo = [p for p in project["parts"] if p["part"] in wanted]
@@ -646,7 +656,7 @@ def convert(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str 
             files.update(build_part(game, part, e, arr, mats, game.real_name(dst["model"]), bool(opts.get("keep_lods")), report))
             if name == "Hull":
                 known = {loc["name"] for loc in locators(model.load(game, part["model"]))}
-                extra_exhaust = sorted({loc["name"] for loc in e["locators"] if loc["name"] not in known and re.search("exhau", loc["name"], re.I)})
+                extra_exhaust += sorted({loc["name"] for loc in e["locators"] if loc["name"] not in known and re.search("exhau", loc["name"], re.I)})
         if not files:
             raise GameError("Rien à exporter : aucune des pièces choisies n'est présente dans le fichier.")
         files.update(mats.files)

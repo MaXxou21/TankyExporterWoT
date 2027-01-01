@@ -105,3 +105,31 @@ def test_wotmod_is_stored(tmp_path):
         assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
         assert {"meta.xml", "res/", "res/vehicles/", "res/vehicles/a.model"} == set(z.namelist())
         bxml.parse(z.read("meta.xml"))
+
+def test_mod_overlay(tmp_path):
+    from wotexporter import mods
+    game = {"vehicles/a/t/x.dds": b"jeu", "vehicles/a/t/x_hd.dds": b"jeu hd", "vehicles/a/t/y.dds": b"y", "vehicles/a/t/y_hd.dds": b"y hd"}
+    base = SimpleNamespace(exists=lambda p: p.lower() in game, read=lambda p: game[p.lower()], real_name=lambda p: p, version="1")
+    d = tmp_path / "res_mods" / "1.0" / "vehicles" / "a" / "T"
+    d.mkdir(parents=True)
+    (d / "X.dds").write_bytes(b"mod")
+    (d / "y.dds").write_bytes(b"y")
+    (tmp_path / "res_mods" / "1.0" / "readme.txt").write_bytes(b"")
+    with zipfile.ZipFile(tmp_path / "m.wotmod", "w") as z:
+        z.write(d / "X.dds", "res/vehicles/a/T/X.dds")
+        z.write(d / "y.dds", "res/vehicles/a/T/y.dds")
+    for src in (tmp_path / "res_mods" / "1.0", tmp_path, tmp_path / "m.wotmod"):
+        m = mods.ModFiles(base, src)
+        assert sorted(m.entries) == ["vehicles/a/t/x.dds", "vehicles/a/t/y.dds"] and m.version == "1"
+        assert m.read("vehicles/a/t/x.dds") == b"mod" and m.read("vehicles/a/t/y_hd.dds") == b"y hd" or not m.exists("vehicles/a/t/y_hd.dds")
+        assert not m.exists("vehicles/a/t/x_hd.dds")  # la HD d'origine masquerait la modification
+        assert m.changed("vehicles/a/T/X.dds") and not m.changed("vehicles/a/t/y.dds")
+        m.close()
+
+
+def test_darkened():
+    im = Image.linear_gradient("L").resize((64, 64)).convert("RGB")
+    dark = im.point(lambda v: round(255 * (v / 255 / 12.92 if v <= 10 else ((v / 255 + 0.055) / 1.055) ** 2.4)))
+    a, b = textures.encode_dds(im, "DXT1"), textures.encode_dds(dark, "DXT1")
+    assert textures.darkened(b, a) and not textures.darkened(a, a)
+    assert not textures.darkened(textures.encode_dds(im.point(lambda v: 255 - v), "DXT1"), a)

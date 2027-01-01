@@ -50,6 +50,10 @@ main { flex: 1; min-height: 0; }
 .tank span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
 .tank .t { color: var(--accent); font-variant-numeric: tabular-nums; }
 .tank .c { color: var(--muted); font-size: 12px; }
+.tank small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+#modded { border-top: 0; } #modded p { padding: 10px 12px; margin: 0; }
+#modded h3 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; } #modded h3 button { margin-left: auto; padding: 1px 8px; font-size: 12px; }
+#modded-list .row button { flex: 1; padding: 6px 4px; font-size: 13px; }
 .foot { padding: 7px 12px; font-size: 12px; border-top: 1px solid var(--line); }
 
 .view { position: relative; min-width: 0; min-height: 0; background: radial-gradient(ellipse at 50% 60%, #3a4249, #1a1e22 75%); }

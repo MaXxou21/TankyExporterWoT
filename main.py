@@ -1,4 +1,4 @@
-"""Point d'entrée de WOT Exporter.
+"""Point d'entrée de Tanky Exporter WoT.
 
 `--serveur [port]` : serveur seul, sans fenêtre. `--navigateur` : interface dans Edge, sans composant .NET.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 def message(text: str, error: bool = False) -> None:
     """Boîte de dialogue Windows, qui ne dépend d'aucun composant à installer."""
     import ctypes
-    ctypes.windll.user32.MessageBoxW(None, text, "WOT Exporter", 0x10 if error else 0x40)
+    ctypes.windll.user32.MessageBoxW(None, text, "Tanky Exporter WoT", 0x10 if error else 0x40)
 
 
 def unblock() -> None:
@@ -37,7 +37,7 @@ def open_window(app, url: str) -> None:
     from webview.platforms import winforms
     if not winforms.is_chromium:
         raise RuntimeError("Microsoft Edge WebView2 est absent.")
-    app.window = webview.create_window("WOT Exporter", url, width=1440, height=900, min_size=(1100, 700), background_color="#14161a")
+    app.window = webview.create_window("Tanky Exporter WoT", url, width=1440, height=900, min_size=(1100, 700), background_color="#14161a")
     webview.start(private_mode=True)
 
 
@@ -54,7 +54,7 @@ def open_browser(url: str) -> None:
             break
     import webbrowser
     webbrowser.open(url)
-    message("WOT Exporter est ouvert dans ton navigateur.\n\nClique sur OK seulement quand tu as terminé : cela ferme l'application.")
+    message("Tanky Exporter WoT est ouvert dans ton navigateur.\n\nClique sur OK seulement quand tu as terminé : cela ferme l'application.")
 
 
 def main() -> None:

@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import numpy as np
 
-from . import __version__, blender, exporter, importer, install, model, textures
+from . import __version__, blender, exporter, importer, install, mods, model, textures
 from .catalog import CLASSES, NATIONS, STATES, Catalog
 from .gamefiles import GameError, GameFiles
 
@@ -52,6 +52,7 @@ class App:
         self.installs = install.Installs(DATA_DIR)
         self.job = {"running": False, "progress": 0, "message": "", "result": None, "error": None, "kind": ""}
         self.built: dict | None = None
+        self.mods: dict[str, mods.ModFiles] = {}
         self.window = None
 
     # -- réglages -----------------------------------------------------------
@@ -61,7 +62,10 @@ class App:
 
     @property
     def workspace(self) -> Path:
-        return Path(self.cfg.get("workspace") or documents() / "WOT Exporter")
+        if self.cfg.get("workspace"):
+            return Path(self.cfg["workspace"])
+        old = documents() / "WOT Exporter"  # ancien nom de l'application : les projets existants restent visibles
+        return old if old.is_dir() else documents() / "Tanky Exporter WoT"
 
     @property
     def blender(self) -> str | None:
@@ -115,6 +119,7 @@ class App:
             game = GameFiles(path, DATA_DIR, progress)
             progress(0.95, "Lecture des chars")
             self.catalog, self.game = Catalog(game), game
+            self.mods = {}
             self.cfg["game"] = path
             self.save_cfg()
             return self.state()
@@ -128,8 +133,52 @@ class App:
     def api_tanks(self, _):
         return sorted(self._need()[1].tanks.values(), key=lambda t: (t["tier"], t["name"]))
 
+    def _source(self, source: str | None) -> tuple:
+        """(fichiers, catalogue) du jeu, ou du mod choisi s'il y en a un."""
+        game, catalog = self._need()
+        if not source:
+            return game, catalog
+        mod = self.mods.get(source)
+        if mod is None:
+            raise GameError("Ce mod n'est plus disponible : actualise la liste.")
+        return mod, mods.catalog_for(catalog, mod)
+
     def api_tank(self, a):
-        return self._need()[1].detail(a["id"])
+        return self._source(a.get("source"))[1].detail(a["id"])
+
+    def api_modded(self, _):
+        """Liste des chars déjà modifiés trouvés sur le PC."""
+        game, _c = self._need()
+
+        def work(progress):
+            opened, out = {}, []
+            sources = mods.find_sources(game, self.cfg.get("mod_sources", []))
+            for i, s in enumerate(sources):
+                progress(i / max(1, len(sources)), f"Lecture de {s['name']}")
+                try:
+                    mod = mods.ModFiles(game, s["path"])
+                    found, unknown = mods.scan(self.catalog, mod)
+                    opened[s["path"]] = mod
+                    out.append({**s, "tanks": found, "unknown": unknown, "error": None})
+                except (GameError, OSError) as exc:
+                    out.append({**s, "tanks": [], "unknown": [], "error": str(exc)})
+            self.mods = opened
+            return [s for s in out if s["tanks"] or s["unknown"] or s["error"] or s["added"]]
+        return self.start("modded", work)
+
+    def api_mod_source(self, a):
+        """Ajoute ou retire un emplacement de la liste. Ne touche à aucun fichier de mod."""
+        path, items = (a.get("path") or "").strip().strip('"'), list(self.cfg.get("mod_sources", []))
+        if a.get("remove"):
+            items = [p for p in items if p != path]
+        else:
+            if not Path(path).is_dir() and not (Path(path).is_file() and path.lower().endswith((".wotmod", ".zip"))):
+                raise GameError("Choisis un dossier, un .wotmod ou un .zip.")
+            path = str(Path(path))
+            items += [path] if path not in items else []
+        self.cfg["mod_sources"] = items
+        self.save_cfg()
+        return {"ok": True}
 
     def api_effects(self, _):
         return self._need()[1].effects()
@@ -139,9 +188,9 @@ class App:
         s = {k: str(a.get(k) or "") for k in ("tank_id", "chassis", "turret", "gun")}
         return {**s, "skin": a.get("skin") or "default", "state": a.get("state") or "undamaged", "segments": bool(a.get("segments"))}
 
-    def scene(self, sel: dict) -> bytes:
+    def scene(self, sel: dict, source: str | None = None) -> bytes:
         """Scène binaire pour le viewer : en-tête JSON puis tableaux bruts alignés."""
-        game, catalog = self._need()
+        game, catalog = self._source(source)
         blobs, pos, parts, mats, errors = [], 0, [], {}, []
 
         def blob(arr):
@@ -180,17 +229,18 @@ class App:
         head += b" " * (-len(head) % 4)
         return struct.pack("<I", len(head)) + head + b"".join(blobs)
 
-    def texture(self, path: str) -> bytes:
-        game, _ = self._need()
+    def texture(self, path: str, source: str | None = None) -> bytes:
+        game, _ = self._source(source)
         src = textures.best_path(game, path, False)
         if src is None:
             raise GameError(f"Texture absente : {path}")
         return game.read(src)
 
     def api_export(self, a):
-        game, catalog = self._need()
+        game, catalog = self._source(a.get("source"))
         sel, formats, hd = self._sel(a), list(a.get("formats") or ["blend"]), bool(a.get("hd", True))
-        return self.start("export", lambda pr: exporter.export(game, catalog, self.db, self.blender, self.workspace, sel, formats, hd, pr))
+        fx = mods.effects(self.catalog, catalog, sel) if a.get("source") else {}
+        return self.start("export", lambda pr: exporter.export(game, catalog, self.db, self.blender, self.workspace, sel, formats, hd, pr, fx))
 
     def api_projects(self, _):
         out = []
@@ -200,6 +250,7 @@ class App:
                     p = json.loads(f.read_text("utf-8"))
                     files = sorted((x for x in f.parent.iterdir() if x.suffix.lower() in (".blend", ".fbx", ".glb", ".gltf")), key=lambda x: -x.stat().st_mtime)
                     out.append({"folder": str(f.parent), "label": f.parent.name, "tank": p["tank"], "selection": p["selection"], "parts": [q["part"] for q in p["parts"]],
+                                "source": p.get("source"), "effects": p.get("effects") or {},
                                 "files": [{"path": str(x), "name": x.name, "mtime": x.stat().st_mtime} for x in files],
                                 "mtime": max([x.stat().st_mtime for x in files] or [f.stat().st_mtime])})
                 except (OSError, ValueError, KeyError):
@@ -266,7 +317,7 @@ class App:
         if a.get("kind") == "folder":
             r = self.window.create_file_dialog(webview.FileDialog.FOLDER)
         else:
-            types = {"blender": ("Blender (blender.exe)",), "model": ("Fichiers Blender (*.blend;*.fbx;*.glb;*.gltf)",)}[a.get("kind", "model")]
+            types = {"blender": ("Blender (blender.exe)",), "model": ("Fichiers Blender (*.blend;*.fbx;*.glb;*.gltf)",), "mod": ("Mod WoT (*.wotmod;*.zip)",)}[a.get("kind", "model")]
             r = self.window.create_file_dialog(webview.FileDialog.OPEN, file_types=types if a.get("kind") != "blender" else ("Blender (*.exe)",))
         return {"path": (r[0] if isinstance(r, (list, tuple)) else r) if r else ""}
 
@@ -328,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/texture":
             if not self._allowed():
                 return self._send(403, b"{}", "application/json")
-            return self._run(lambda: self.app.texture(parse_qs(url.query)["p"][0]))
+            return self._run(lambda: self.app.texture(parse_qs(url.query)["p"][0], parse_qs(url.query).get("s", [""])[0]))
         root = web_dir().resolve()
         f = (root / (unquote(url.path).lstrip("/") or "index.html")).resolve()
         if not f.is_relative_to(root) or not f.is_file():
@@ -344,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
         name = urlsplit(self.path).path.removeprefix("/api/")
         args = json.loads(raw or b"{}")
         if name == "scene":
-            return self._run(lambda: self.app.scene(self.app._sel(args)))
+            return self._run(lambda: self.app.scene(self.app._sel(args), args.get("source")))
         fn = getattr(self.app, "api_" + name, None)
         if fn is None:
             return self._send(404, b'{"error":"inconnu"}', "application/json")

@@ -94,7 +94,7 @@ class Installs:
 def write_wotmod(path: Path, files: dict[str, bytes], name: str, version: str = "1.0.0") -> None:
     """Archive .wotmod : ZIP non compressé, seul format accepté par le client."""
     meta = (f"<root>\n\t<id>wotexporter.{escape(name.lower())}</id>\n\t<version>{escape(version)}</version>\n"
-            f"\t<name>{escape(name)}</name>\n\t<description>Créé avec WOT Exporter</description>\n</root>\n")
+            f"\t<name>{escape(name)}</name>\n\t<description>Créé avec Tanky Exporter WoT</description>\n</root>\n")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
