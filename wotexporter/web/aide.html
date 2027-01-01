@@ -129,8 +129,12 @@ Chassis, Turret, Gun     même principe
 <ol>
   <li>Exporte aussi l'autre char : cela crée un second projet.</li>
   <li>Dans ton fichier principal : <b>File, Append</b>, ouvre le <code>.blend</code> de l'autre char, dossier <b>Object</b>, et choisis le maillage. Le copier-coller entre deux fenêtres de Blender marche aussi.</li>
-  <li>Place la pièce, puis mets-la dans la collection voulue ou parente-la à la racine <code>WOT_…</code>. Supprime la seconde racine si Blender l'a importée avec.</li>
+  <li>Sélectionne la pièce dans la vue 3D, puis <kbd>Alt</kbd> + <kbd>P</kbd>, <b>Clear and Keep Transformation</b>. Elle se détache de son ancien char.</li>
+  <li>Touche <kbd>M</kbd>, puis choisis la collection : <b>Hull</b> (caisse), <b>Turret</b>, <b>Gun</b> ou <b>Chassis</b>. La pièce suivra cette partie du char.</li>
+  <li>Place-la avec <kbd>G</kbd>, <kbd>R</kbd> et <kbd>S</kbd>.</li>
+  <li>Supprime dans l'Outliner ce qui reste de l'autre char : <code>WOT_….001</code>, <code>…_Rig.001</code>.</li>
 </ol>
+<p class="note"><b>Un nom grisé dans l'Outliner n'est pas une copie.</b> Blender le montre quand un objet est dans une collection et son parent dans une autre : il n'existe qu'une seule pièce. L'étape <kbd>Alt</kbd> + <kbd>P</kbd> le fait disparaître.</p>
 <p>Garde ses matériaux : l'application les reconnaît et réutilise les textures déjà présentes dans le jeu, sans les copier. Le shader est adapté si la pièce passe d'un élément animé à un élément fixe, ou l'inverse.</p>
 
 <h2 id="materiaux">Créer ses matériaux</h2>
@@ -212,7 +216,7 @@ Chassis, Turret, Gun     même principe
 <h2 id="messages">Messages de conversion</h2>
 <table>
   <tr><th>Message</th><th>Que faire</th></tr>
-  <tr><td>n'est rattaché à aucune pièce</td><td>Place l'objet dans la collection Hull, Turret, Gun ou Chassis</td></tr>
+  <tr><td>n'est rattaché à aucune pièce</td><td>Sélectionne l'objet, touche <kbd>M</kbd>, puis choisis Hull, Turret, Gun ou Chassis</td></tr>
   <tr><td>la racine WOT_… a été déplacée</td><td>Remets-la à sa place avec <kbd>Ctrl</kbd> + <kbd>Z</kbd> et déplace les maillages</td></tr>
   <tr><td>n'a pas de dépliage UV</td><td>Mode Édition, <kbd>A</kbd>, puis <kbd>U</kbd>, « Smart UV Project »</td></tr>
   <tr><td>Image illisible</td><td>Enregistre l'image (<kbd>Alt</kbd> + <kbd>S</kbd>) ou intègre-la : File, External Data, Pack Resources</td></tr>

@@ -340,11 +340,11 @@ def do_extract(job):
     deps.update()
 
     roots = {}
-    for ob in scene.objects:
+    # Une pièce prise sur un autre char apporte sa racine, renommée « WOT_Hull.001 » : le nom exact est celui du char.
+    for ob in sorted(scene.objects, key=lambda o: o.name != base_name(o.name)):
         if ob.type in {"EMPTY", "ARMATURE"} and base_name(ob.name).startswith(ROOT_PREFIX):
             name = base_name(ob.name)[len(ROOT_PREFIX):]
             if name in roots:
-                warnings.append("Deux racines « %s » : seule la première est utilisée." % ob.name)
                 continue
             roots[name] = ob
             parts[name] = {"meshes": [], "locators": [], "bones": [], "offset": list(ob.matrix_world.translation),
@@ -353,8 +353,9 @@ def do_extract(job):
 
     def part_of(ob):
         r = find_root(ob)
-        if r is not None:
+        if r is not None and (r.name in by_root or ob.type != "MESH"):
             return by_root.get(r.name)
+        # Sans racine, ou encore accroché à la racine de son ancien char : la collection décide.
         for c in ob.users_collection:
             if base_name(c.name) in roots:
                 return base_name(c.name)
@@ -376,14 +377,17 @@ def do_extract(job):
             p = part_of(ob)
             if p:
                 rel = roots[p].matrix_world.inverted() @ ob.matrix_world
+                known = {b["name"] for b in parts[p]["bones"]}
                 for b in ob.data.bones:
+                    if b.name in known:
+                        continue  # squelette d'un autre char : il ne doit pas déplacer les pivots
                     parts[p]["bones"].append({"name": b.name, "head": list(rel @ b.head_local)})
             continue
         if ob.type not in {"MESH", "CURVE", "SURFACE", "FONT"} or ob.hide_render or any(c.name.startswith("glTF_not_exported") for c in ob.users_collection):
             continue
         p = part_of(ob)
         if p is None:
-            warnings.append("« %s » est ignoré : il n'est rattaché à aucune pièce (parent ou collection Hull, Turret, Gun, Chassis)." % ob.name)
+            warnings.append("« %s » est ignoré : il n'est rattaché à aucune pièce. Sélectionne-le, touche M, puis choisis Hull, Turret, Gun ou Chassis." % ob.name)
             continue
         ev = ob.evaluated_get(deps)
         me = ev.to_mesh(preserve_all_data_layers=True, depsgraph=deps)
