@@ -1,0 +1,361 @@
+"""Petit serveur HTTP local qui relie l'interface web aux fonctions de l'application."""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import secrets
+import struct
+import subprocess
+import sys
+import threading
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import numpy as np
+
+from . import __version__, blender, exporter, importer, install, model, textures
+from .catalog import CLASSES, NATIONS, STATES, Catalog
+from .gamefiles import GameError, GameFiles
+
+DATA_DIR = Path(os.environ.get("WOTEXPORTER_DATA") or Path.home() / ".wotexporter")
+DEFAULT_GAMES = [r"C:\Games\World_of_Tanks_EU", r"C:\Games\World_of_Tanks_NA", r"C:\Games\World_of_Tanks_ASIA", r"C:\Games\World_of_Tanks",
+                 r"C:\Games\World_of_Tanks_CN", r"C:\Games\World_of_Tanks_RU", r"C:\Games\Tanki", r"C:\Games\Mir_tankov"]
+
+
+def web_dir() -> Path:
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "wotexporter" / "web"
+
+
+def documents() -> Path:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return Path(os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0]))
+    except (ImportError, OSError):
+        return Path.home() / "Documents"
+
+
+class App:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cfg_path = DATA_DIR / "config.json"
+        try:
+            self.cfg = json.loads(self.cfg_path.read_text("utf-8"))
+        except (OSError, ValueError):
+            self.cfg = {}
+        self.game: GameFiles | None = None
+        self.catalog: Catalog | None = None
+        self.db = exporter.MaterialDB(DATA_DIR / "materials.json")
+        self.installs = install.Installs(DATA_DIR)
+        self.job = {"running": False, "progress": 0, "message": "", "result": None, "error": None, "kind": ""}
+        self.built: dict | None = None
+        self.window = None
+
+    # -- réglages -----------------------------------------------------------
+    def save_cfg(self) -> None:
+        self.cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        self.cfg_path.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=1), "utf-8")
+
+    @property
+    def workspace(self) -> Path:
+        return Path(self.cfg.get("workspace") or documents() / "WOT Exporter")
+
+    @property
+    def blender(self) -> str | None:
+        p = self.cfg.get("blender")
+        return p if p and Path(p).is_file() else blender.find()
+
+    def state(self) -> dict:
+        g = self.game
+        return {"version": __version__, "game": str(g.root) if g else None, "gameVersion": g.version if g else None, "realm": g.realm if g else None,
+                "resMods": str(g.res_mods) if g else None, "blender": self.blender, "workspace": str(self.workspace),
+                "suggested": self.cfg.get("game") or next((p for p in DEFAULT_GAMES if Path(p, "res", "packages").is_dir()), ""),
+                "nations": NATIONS, "classes": CLASSES, "states": STATES}
+
+    # -- tâches longues -----------------------------------------------------
+    def start(self, kind: str, fn) -> dict:
+        with self.lock:
+            if self.job["running"]:
+                raise GameError("Une opération est déjà en cours.")
+            self.job = {"running": True, "progress": 0, "message": "Démarrage", "result": None, "error": None, "kind": kind}
+        job = self.job
+
+        def progress(p, msg=""):
+            job["progress"], job["message"] = round(float(p), 3), msg
+
+        def run():
+            try:
+                job["result"] = fn(progress)
+            except GameError as exc:
+                job["error"] = str(exc)
+            except PermissionError as exc:
+                job["error"] = f"Accès refusé à {exc.filename}. Ferme le jeu et Blender, puis réessaie."
+            except Exception as exc:  # affiché tel quel : sans cela l'utilisateur n'aurait aucune piste
+                traceback.print_exc()
+                job["error"] = f"Erreur inattendue : {exc}\n{traceback.format_exc(limit=-3)}"
+            finally:
+                job["running"] = False
+        threading.Thread(target=run, daemon=True).start()
+        return {"started": True}
+
+    # -- API ----------------------------------------------------------------
+    def api_state(self, _):
+        return self.state()
+
+    def api_job(self, _):
+        return self.job
+
+    def api_open(self, a):
+        path = a.get("path", "").strip().strip('"')
+
+        def work(progress):
+            game = GameFiles(path, DATA_DIR, progress)
+            progress(0.95, "Lecture des chars")
+            self.catalog, self.game = Catalog(game), game
+            self.cfg["game"] = path
+            self.save_cfg()
+            return self.state()
+        return self.start("open", work)
+
+    def _need(self) -> tuple[GameFiles, Catalog]:
+        if not self.game or not self.catalog:
+            raise GameError("Ouvre d'abord le dossier du jeu.")
+        return self.game, self.catalog
+
+    def api_tanks(self, _):
+        return sorted(self._need()[1].tanks.values(), key=lambda t: (t["tier"], t["name"]))
+
+    def api_tank(self, a):
+        return self._need()[1].detail(a["id"])
+
+    def api_effects(self, _):
+        return self._need()[1].effects()
+
+    @staticmethod
+    def _sel(a: dict) -> dict:
+        s = {k: str(a.get(k) or "") for k in ("tank_id", "chassis", "turret", "gun")}
+        return {**s, "skin": a.get("skin") or "default", "state": a.get("state") or "undamaged", "segments": bool(a.get("segments"))}
+
+    def scene(self, sel: dict) -> bytes:
+        """Scène binaire pour le viewer : en-tête JSON puis tableaux bruts alignés."""
+        game, catalog = self._need()
+        blobs, pos, parts, mats, errors = [], 0, [], {}, []
+
+        def blob(arr):
+            nonlocal pos
+            raw = arr.tobytes()
+            blobs.append(raw + b"\0" * (-len(raw) % 4))
+            at, pos = pos, pos + len(blobs[-1])
+            return [at, int(arr.size)]
+        for p in catalog.resolve(**sel):
+            try:
+                m = model.load(game, p["model"])
+            except (GameError, ValueError) as exc:
+                errors.append(f"{p['part']} : {exc}")
+                continue
+            meshes = []
+            for x in m.meshes:
+                flip = np.array([1, 1, -1], np.float32)
+                order = np.argsort(x.tri_mat, kind="stable")
+                groups, start = [], 0
+                for i, mat in enumerate(x.materials):
+                    n = int((x.tri_mat == i).sum())
+                    tex = model.textures(mat)
+                    key = mat["identifier"] + "|" + tex.get("diffuseMap", "")
+                    props = {q[0]: q[2] for q in mat["props"] if q[1] in ("Bool", "Int", "Float")}
+                    mats[key] = {"identifier": mat["identifier"], "fx": os.path.basename(mat["fx"]), "textures": tex,
+                                 "alphaTest": props.get("alphaTestEnable") == "true", "doubleSided": props.get("doubleSided") == "true"}
+                    groups.append([start * 3, n * 3, key])
+                    start += n
+                meshes.append({"name": x.name, "pos": blob((x.pos * flip).astype("<f4")), "nrm": blob((x.normal * flip).astype("<f4")),
+                               "uv": blob(x.uv.astype("<f4")), "idx": blob(x.tris[order][:, ::-1].astype("<u4")), "groups": groups,
+                               "tris": len(x.tris), "verts": len(x.pos)})
+            ox, oy, oz = p["offset"]
+            hps = [{"name": n.name, "pos": [round(float(v), 4) for v in (n.world[3, 0], n.world[3, 1], -n.world[3, 2])]} for n in m.nodes.values() if n.name.startswith("HP_")]
+            parts.append({"part": p["part"], "model": p["model"], "fallback": p["fallback"], "offset": [ox, oy, -oz], "meshes": meshes, "locators": hps})
+        head = json.dumps({"parts": parts, "materials": mats, "errors": errors}).encode()
+        head += b" " * (-len(head) % 4)
+        return struct.pack("<I", len(head)) + head + b"".join(blobs)
+
+    def texture(self, path: str) -> bytes:
+        game, _ = self._need()
+        src = textures.best_path(game, path, False)
+        if src is None:
+            raise GameError(f"Texture absente : {path}")
+        return game.read(src)
+
+    def api_export(self, a):
+        game, catalog = self._need()
+        sel, formats, hd = self._sel(a), list(a.get("formats") or ["blend"]), bool(a.get("hd", True))
+        return self.start("export", lambda pr: exporter.export(game, catalog, self.db, self.blender, self.workspace, sel, formats, hd, pr))
+
+    def api_projects(self, _):
+        out = []
+        if self.workspace.is_dir():
+            for f in self.workspace.glob("*/project.json"):
+                try:
+                    p = json.loads(f.read_text("utf-8"))
+                    files = sorted((x for x in f.parent.iterdir() if x.suffix.lower() in (".blend", ".fbx", ".glb", ".gltf")), key=lambda x: -x.stat().st_mtime)
+                    out.append({"folder": str(f.parent), "label": f.parent.name, "tank": p["tank"], "selection": p["selection"], "parts": [q["part"] for q in p["parts"]],
+                                "files": [{"path": str(x), "name": x.name, "mtime": x.stat().st_mtime} for x in files],
+                                "mtime": max([x.stat().st_mtime for x in files] or [f.stat().st_mtime])})
+                except (OSError, ValueError, KeyError):
+                    continue
+        return sorted(out, key=lambda p: -p["mtime"])
+
+    def api_convert(self, a):
+        game, catalog = self._need()
+        source = Path(a["file"])
+        if not source.is_file():
+            raise GameError(f"Fichier introuvable : {source}")
+        opts = {k: a.get(k) for k in ("target_skin", "parts", "keep_lods", "gunEffect", "exhaust")}
+
+        def work(progress):
+            r = importer.convert(game, catalog, self.db, self.blender, source, opts, progress)
+            self.built = r
+            return {**{k: v for k, v in r.items() if k != "files"}, "files": [{"path": k, "size": len(v)} for k, v in sorted(r["files"].items())]}
+        return self.start("convert", work)
+
+    def api_preview(self, a):
+        data = (self.built or {}).get("files", {}).get(a["path"])
+        if data is None:
+            raise GameError("Ce fichier n'est plus disponible : relance la conversion.")
+        if not a["path"].endswith((".xml", ".model", ".visual_processed")):
+            raise GameError("Ce fichier est binaire.")
+        return {"text": data.decode("utf-8")}
+
+    def api_install(self, _):
+        game, _c = self._need()
+        if not self.built:
+            raise GameError("Lance d'abord la conversion.")
+        b = self.built
+        return self.installs.install(game, b["project"], b["files"])
+
+    def api_wotmod(self, a):
+        if not self.built:
+            raise GameError("Lance d'abord la conversion.")
+        name = exporter.safe_name(a.get("name") or self.built["project"])
+        path = self.workspace / "mods" / f"{name}.wotmod"
+        install.write_wotmod(path, self.built["files"], name)
+        return {"path": str(path)}
+
+    def api_installs(self, _):
+        return [{"id": i["id"], "name": i["name"], "date": i["date"], "root": i["root"], "count": len(i["files"])} for i in reversed(self.installs.items)]
+
+    def api_uninstall(self, a):
+        return self.installs.uninstall(a["id"])
+
+    def api_settings(self, a):
+        for k in ("blender", "workspace"):
+            if k in a:
+                v = (a[k] or "").strip().strip('"')
+                if k == "blender" and v and not (Path(v).is_file() and Path(v).name.lower() == "blender.exe"):
+                    raise GameError("Choisis le fichier blender.exe.")
+                self.cfg[k] = v
+        self.save_cfg()
+        return self.state()
+
+    def api_pick(self, a):
+        """Boîte de dialogue native."""
+        if self.window is None:
+            raise GameError("Sélecteur indisponible : saisis le chemin à la main.")
+        import webview
+        if a.get("kind") == "folder":
+            r = self.window.create_file_dialog(webview.FileDialog.FOLDER)
+        else:
+            types = {"blender": ("Blender (blender.exe)",), "model": ("Fichiers Blender (*.blend;*.fbx;*.glb;*.gltf)",)}[a.get("kind", "model")]
+            r = self.window.create_file_dialog(webview.FileDialog.OPEN, file_types=types if a.get("kind") != "blender" else ("Blender (*.exe)",))
+        return {"path": (r[0] if isinstance(r, (list, tuple)) else r) if r else ""}
+
+    def api_reveal(self, a):
+        p = Path(a["path"])
+        allowed = [self.workspace] + ([self.game.res_mods] if self.game else [])
+        if not any(p.resolve().is_relative_to(r.resolve()) for r in allowed):
+            raise GameError("Chemin non autorisé.")
+        while not p.exists() and p != p.parent:
+            p = p.parent
+        if p.suffix == ".blend" and a.get("open"):
+            if not self.blender:
+                raise GameError("Blender est introuvable.")
+            subprocess.Popen([self.blender, str(p)], creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        else:
+            os.startfile(p if p.is_dir() else p.parent)
+        return {"ok": True}
+
+
+class Handler(BaseHTTPRequestHandler):
+    app: App
+    token = ""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def _send(self, code: int, body: bytes, ctype: str, cache: bool = False) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "max-age=3600" if cache else "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (ConnectionError, TimeoutError):
+            pass
+
+    def _allowed(self) -> bool:
+        """Seule la fenêtre de l'application connaît le jeton : aucun site web ne peut piloter l'outil."""
+        host = self.headers.get("Host", "").split(":")[0]
+        return host in ("127.0.0.1", "localhost") and secrets.compare_digest(self.headers.get("X-Token", ""), self.token)
+
+    def _run(self, fn) -> None:
+        try:
+            out = fn()
+            if isinstance(out, bytes):
+                self._send(200, out, "application/octet-stream")
+            else:
+                self._send(200, json.dumps(out, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        except (GameError, KeyError, ValueError, OSError) as exc:
+            self._send(400, json.dumps({"error": str(exc)}).encode(), "application/json; charset=utf-8")
+        except Exception as exc:
+            traceback.print_exc()
+            self._send(500, json.dumps({"error": f"Erreur inattendue : {exc}"}).encode(), "application/json; charset=utf-8")
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/texture":
+            if not self._allowed():
+                return self._send(403, b"{}", "application/json")
+            return self._run(lambda: self.app.texture(parse_qs(url.query)["p"][0]))
+        root = web_dir().resolve()
+        f = (root / (unquote(url.path).lstrip("/") or "index.html")).resolve()
+        if not f.is_relative_to(root) or not f.is_file():
+            return self._send(404, b"", "text/plain")
+        ctype = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        self._send(200, f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(min(n, 1 << 20))
+        if not self._allowed():
+            return self._send(403, b'{"error":"refus"}', "application/json")
+        name = urlsplit(self.path).path.removeprefix("/api/")
+        args = json.loads(raw or b"{}")
+        if name == "scene":
+            return self._run(lambda: self.app.scene(self.app._sel(args)))
+        fn = getattr(self.app, "api_" + name, None)
+        if fn is None:
+            return self._send(404, b'{"error":"inconnu"}', "application/json")
+        self._run(lambda: fn(args))
+
+
+def serve(port: int = 0) -> tuple[App, ThreadingHTTPServer, str]:
+    app = App()
+    token = os.environ.get("WOTEXPORTER_TOKEN") or secrets.token_urlsafe(24)
+    handler = type("H", (Handler,), {"app": app, "token": token})
+    srv = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return app, srv, f"http://127.0.0.1:{srv.server_port}/#t={token}"

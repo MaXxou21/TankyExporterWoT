@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide de WOT Exporter</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a535b transparent; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: #15181b; color: #e9ecee; font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 22px 18px; background: #1c2024; border-right: 1px solid #343b42; font-size: 14px; }
+nav strong { display: block; margin: 16px 0 4px; } nav strong:first-child { margin-top: 0; }
+nav a { display: block; padding: 3px 0; color: #b4bec6; text-decoration: none; } nav a:hover { color: #e9ecee; text-decoration: underline; }
+main { padding: 28px 40px 80px; max-width: 900px; }
+h1 { font-size: 26px; margin: 0 0 8px; } h2 { font-size: 21px; margin: 48px 0 10px; padding-top: 18px; border-top: 1px solid #343b42; } h3 { font-size: 16px; margin: 26px 0 6px; }
+p, li { max-width: 72ch; } li { margin: 5px 0; } a { color: #d9b44a; }
+code { font: 13px "Cascadia Mono", Consolas, monospace; background: #262b30; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+kbd { font: inherit; font-size: 13px; border: 1px solid #56616a; border-radius: 4px; padding: 0 6px; }
+pre { background: #1c2024; border: 1px solid #343b42; border-radius: 5px; padding: 12px 14px; overflow-x: auto; } pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid #343b42; } th { color: #9aa5ae; font-weight: 600; }
+.note { background: #2c2718; border: 1px solid #6b5a2a; border-radius: 5px; padding: 10px 14px; }
+@media (max-width: 800px) { body { display: block; } nav { position: static; height: auto; border: 0; } main { padding: 20px; } }
+</style>
+</head>
+<body>
+<nav aria-label="Sommaire">
+  <strong>Débutant</strong>
+  <a href="#avant">Avant de commencer</a>
+  <a href="#premier">Premier mod en 10 minutes</a>
+  <a href="#retirer">Retirer un mod</a>
+  <strong>Intermédiaire</strong>
+  <a href="#scene">Comprendre la scène Blender</a>
+  <a href="#modifier">Modifier la forme</a>
+  <a href="#textures">Modifier les textures</a>
+  <a href="#kitbash">Prendre des pièces d'autres chars</a>
+  <a href="#materiaux">Créer ses matériaux</a>
+  <a href="#effets">Effets et points d'ancrage</a>
+  <a href="#partager">Partager un mod</a>
+  <strong>Avancé</strong>
+  <a href="#options">Styles, LOD, épaves</a>
+  <a href="#fbx">FBX et glTF</a>
+  <a href="#fichiers">Fichiers générés</a>
+  <a href="#formats">Formats internes</a>
+  <a href="#dev">Modifier l'application</a>
+  <strong>En cas de problème</strong>
+  <a href="#messages">Messages de conversion</a>
+  <a href="#jeu">Problèmes dans le jeu</a>
+  <a href="#limites">Limites et versions</a>
+</nav>
+<main>
+<h1>Guide de WOT Exporter</h1>
+<p>L'application sort un char de World of Tanks vers Blender, puis remet ta version modifiée dans le jeu. Elle écrit elle-même tous les fichiers XML : tu n'as rien à éditer à la main.</p>
+
+<h2 id="avant">Avant de commencer</h2>
+<ul>
+  <li><b>World of Tanks</b> installé. L'application lit ses fichiers et ne modifie jamais les <code>.pkg</code> d'origine.</li>
+  <li><b>Blender</b>, gratuit sur <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a>. L'application a été testée avec Blender 5.0.</li>
+</ul>
+<p>Au premier lancement, le jeu et Blender sont cherchés automatiquement. S'ils ne sont pas trouvés, indique leurs emplacements dans <b>Réglages</b>.</p>
+
+<h2 id="premier">Premier mod en 10 minutes</h2>
+<h3>1. Exporter un char</h3>
+<ol>
+  <li>Dans <b>WoT vers Blender</b>, cherche un char par son nom, ou filtre par nation, type et tier.</li>
+  <li>Fais-le tourner avec le bouton gauche de la souris et zoome avec la molette.</li>
+  <li>À droite, choisis le style 3D, la tourelle et le canon.</li>
+  <li>Clique sur <b>Exporter vers Blender</b>, puis sur <b>Ouvrir dans Blender</b>.</li>
+</ol>
+<h3>2. Le modifier</h3>
+<ol>
+  <li>Dans Blender, clique sur la caisse puis appuie sur <kbd>Tab</kbd> pour passer en mode Édition.</li>
+  <li>Sélectionne quelques sommets, appuie sur <kbd>G</kbd>, déplace-les et valide d'un clic.</li>
+  <li>Appuie de nouveau sur <kbd>Tab</kbd>, puis enregistre avec <kbd>Ctrl</kbd> + <kbd>S</kbd>.</li>
+</ol>
+<h3>3. Le remettre dans le jeu</h3>
+<ol>
+  <li>Ferme le jeu.</li>
+  <li>Dans <b>Blender vers WoT</b>, choisis ton projet et clique sur <b>Convertir et vérifier</b>.</li>
+  <li>Lis les lignes « À vérifier » s'il y en a, puis clique sur <b>Installer dans le jeu</b>.</li>
+  <li>Lance le jeu et regarde le char dans le garage.</li>
+</ol>
+<p class="note">Le mod n'est visible que par toi, et seulement sur ce char, avec l'apparence choisie dans « Remplacer dans le jeu ». Pour voir une modification du char de base, retire le style 3D dans le garage.</p>
+
+<h2 id="retirer">Retirer un mod</h2>
+<p>Ouvre <b>Mods installés</b> et clique sur <b>Désinstaller</b>. Si un autre mod occupait les mêmes emplacements, ses fichiers sont remis en place. Un fichier que tu as changé à la main depuis l'installation est conservé et signalé.</p>
+<p>Installer de nouveau le même projet remplace la version précédente. Un nouvel export du même char crée un nouveau dossier, par exemple <code>R97_Object_140_2</code> : ton travail n'est jamais écrasé.</p>
+
+<h2 id="scene">Comprendre la scène Blender</h2>
+<p>Chaque pièce a une collection et une racine, un petit repère vide :</p>
+<pre><code>Hull                     collection de la caisse
+ └ WOT_Hull              racine, à ne pas déplacer
+    ├ maillages
+    └ HP_…               points d'ancrage (fumée, feu, tourelle…)
+Chassis, Turret, Gun     même principe
+ └ Gun_Rig               squelette, si la pièce est animée</code></pre>
+<p>Trois règles suffisent :</p>
+<ul>
+  <li><b>Ne renomme pas et ne déplace pas les racines <code>WOT_…</code>.</b> Déplace les maillages.</li>
+  <li><b>Tout nouvel objet doit appartenir à une pièce.</b> Place-le dans sa collection, ou parente-le à sa racine : sélectionne l'objet, ajoute la racine à la sélection, puis <kbd>Ctrl</kbd> + <kbd>P</kbd>, « Object (Keep Transform) ».</li>
+  <li><b>Laisse le fichier dans son dossier</b>, à côté de <code>project.json</code>. Tu peux enregistrer plusieurs versions sous d'autres noms, elles apparaîtront toutes dans la liste « Fichier ».</li>
+</ul>
+<p>Pour garder un objet dans Blender sans l'envoyer au jeu, désactive son rendu (icône appareil photo dans l'Outliner).</p>
+
+<h2 id="modifier">Modifier la forme</h2>
+<ul>
+  <li>Ajout, suppression, sculpture, séparation et fusion de maillages sont pris en charge.</li>
+  <li>Les modificateurs visibles (Bevel, Mirror, Subdivision, Array…) sont appliqués à la conversion. Inutile de les appliquer toi-même.</li>
+  <li>L'échelle, la rotation et le miroir d'un objet sont pris en compte.</li>
+  <li>Normales, tangentes, boîtes englobantes et nombres de triangles sont recalculés.</li>
+</ul>
+<h3>Chenilles, roues et recul du canon</h3>
+<p>Ces pièces suivent un squelette grâce aux groupes de sommets. Un objet ajouté sans groupe est rattaché à l'os du point d'origine le plus proche. Pour choisir toi-même, donne-lui un groupe de sommets du même nom que l'os, avec un poids de 1. Un objet peut utiliser 85 os au plus, et chaque sommet 3.</p>
+
+<h2 id="textures">Modifier les textures</h2>
+<p>Les images sont dans le dossier <code>textures</code> du projet, en PNG. Modifie-les dans Photoshop, Krita ou GIMP et enregistre au même endroit, ou peins directement dans Blender.</p>
+<p class="note">Dans Blender, une image peinte s'enregistre séparément de la scène : éditeur d'images, puis <kbd>Alt</kbd> + <kbd>S</kbd>. Sans cela, elle est perdue à la fermeture.</p>
+<p>Seules les images modifiées sont converties en DDS, sous un nouveau nom. Les autres chars qui partagent la texture d'origine ne changent donc pas.</p>
+<table>
+  <tr><th>Fin du nom</th><th>Rôle</th><th>Contenu</th></tr>
+  <tr><td><code>_AM</code></td><td>Couleur</td><td>Image normale, celle qu'on modifie le plus souvent</td></tr>
+  <tr><td><code>_ANM</code></td><td>Relief</td><td>X dans l'alpha, Y dans le vert, découpe transparente dans le rouge</td></tr>
+  <tr><td><code>_GMM</code></td><td>Matière</td><td>Brillance dans le rouge, métal dans le vert</td></tr>
+  <tr><td><code>_AO</code></td><td>Ombres et camouflage</td><td>Occlusion, et masque des zones sans camouflage</td></tr>
+</table>
+
+<h2 id="kitbash">Prendre des pièces d'autres chars</h2>
+<ol>
+  <li>Exporte aussi l'autre char : cela crée un second projet.</li>
+  <li>Dans ton fichier principal : <b>File, Append</b>, ouvre le <code>.blend</code> de l'autre char, dossier <b>Object</b>, et choisis le maillage. Le copier-coller entre deux fenêtres de Blender marche aussi.</li>
+  <li>Place la pièce, puis mets-la dans la collection voulue ou parente-la à la racine <code>WOT_…</code>. Supprime la seconde racine si Blender l'a importée avec.</li>
+</ol>
+<p>Garde ses matériaux : l'application les reconnaît et réutilise les textures déjà présentes dans le jeu, sans les copier. Le shader est adapté si la pièce passe d'un élément animé à un élément fixe, ou l'inverse.</p>
+
+<h2 id="materiaux">Créer ses matériaux</h2>
+<p>Crée un matériau Blender ordinaire avec le nœud <b>Principled BSDF</b>. L'application lit la couleur, la normale, la rugosité, le métal et l'alpha, sous forme d'images ou de valeurs simples, et fabrique les quatre textures attendues par le jeu.</p>
+<ul>
+  <li>L'objet doit être déplié (UV), sinon ses textures seront unies.</li>
+  <li>Les nœuds procéduraux (Noise, Wave…) et les mélanges ne sont pas calculés : fais d'abord un « bake » vers une image.</li>
+  <li>L'alpha fait une découpe nette, pas une transparence progressive.</li>
+</ul>
+
+<h2 id="effets">Effets et points d'ancrage</h2>
+<p>Les repères <code>HP_…</code> indiquent au jeu où placer les effets. Déplace-les comme n'importe quel objet : le XML suit. Dans le viewer, le bouton <b>Points d'ancrage</b> les affiche.</p>
+<table>
+  <tr><th>Repère</th><th>Rôle</th></tr>
+  <tr><td><code>HP_gunFire</code></td><td>Flamme et fumée du tir, au bout du canon</td></tr>
+  <tr><td><code>HP_Track_Exhaus_1</code>, <code>_2</code>…</td><td>Sorties d'échappement</td></tr>
+  <tr><td><code>HP_Fire_1</code>…</td><td>Incendie du char</td></tr>
+  <tr><td><code>HP_turretJoint</code>, <code>HP_gunJoint</code></td><td>Position de la tourelle et du canon</td></tr>
+</table>
+<ul>
+  <li><b>Ajouter un échappement :</b> duplique <code>HP_Track_Exhaus_1</code>, nomme la copie avec le numéro suivant et laisse-la sous <code>WOT_Hull</code>. Elle est déclarée toute seule dans le XML du char.</li>
+  <li><b>Changer l'effet de tir ou la fumée :</b> utilise les deux listes de l'onglet Blender vers WoT. Elles contiennent les effets utilisés par les chars de ton jeu.</li>
+</ul>
+
+<h2 id="partager">Partager un mod</h2>
+<p>Après la conversion, clique sur <b>Créer un .wotmod à partager</b>. Le fichier se place dans <code>World_of_Tanks\mods\&lt;version&gt;\</code>, et se retire en le supprimant. Ne l'installe pas en plus de la version <code>res_mods</code> sur ton propre jeu.</p>
+
+<h3>Partager l'application</h3>
+<p>Envoie <code>dist\WOT Exporter.zip</code>, et non le dossier du projet. Ton ami fait un clic droit, <b>Extraire tout</b>, puis lance <code>WOT Exporter.exe</code> dans le dossier extrait. Python n'est pas nécessaire ; Blender et World of Tanks le sont. Si Windows affiche « Windows a protégé votre ordinateur », c'est parce que l'application n'est pas signée : <b>Informations complémentaires</b>, puis <b>Exécuter quand même</b>.</p>
+
+<h2 id="options">Styles, LOD, épaves</h2>
+<h3>Remplacer un style ou le char de base</h3>
+<p>« Remplacer dans le jeu » est indépendant du modèle de départ. Tu peux exporter un style 3D et l'installer à la place du char de base, ce qui l'affiche sans posséder le style, toujours pour toi seul. Si un style partage une pièce avec le char de base, l'application te prévient que les deux changeront.</p>
+<h3>Pièces à remplacer</h3>
+<p>Décoche celles que tu n'as pas touchées : le mod sera plus petit et moins sensible aux mises à jour.</p>
+<h3>LOD</h3>
+<p>Le jeu a des modèles simplifiés pour les chars éloignés. Par défaut, ton modèle est utilisé à toutes les distances : ta modification reste toujours visible, pour un coût un peu plus élevé. Avec « Garder les modèles du jeu de loin », le modèle d'origine reprend sa place à distance.</p>
+<h3>Épave</h3>
+<p>Le char détruit est un autre modèle. Exporte-le avec <b>État : Épave</b> et convertis-le comme un projet séparé. Les deux peuvent être installés ensemble.</p>
+
+<h2 id="fbx">FBX et glTF</h2>
+<p>Le <code>.blend</code> est conseillé. Le FBX et le GLB font aussi l'aller-retour, géométrie et animations comprises, avec deux différences :</p>
+<ul>
+  <li>Les matériaux sont retrouvés par leur nom : ne les renomme pas.</li>
+  <li>Seule la texture de couleur peut y être remplacée dans le fichier 3D. Pour les autres, modifie les PNG du dossier <code>textures</code>.</li>
+</ul>
+<p>Si tu réexportes un FBX depuis un autre logiciel, garde les repères vides, les noms et le squelette, et enregistre-le dans le dossier du projet.</p>
+
+<h2 id="fichiers">Fichiers générés</h2>
+<table>
+  <tr><th>Fichier</th><th>Contenu</th></tr>
+  <tr><td><code>.model</code></td><td>XML : visuel à charger et distances d'affichage</td></tr>
+  <tr><td><code>.visual_processed</code></td><td>XML : hiérarchie, points d'ancrage, matériaux, shaders, textures</td></tr>
+  <tr><td><code>.primitives_processed</code></td><td>Binaire : sommets et triangles</td></tr>
+  <tr><td><code>wotexporter_&lt;projet&gt;/*.dds</code></td><td>Textures modifiées ou nouvelles</td></tr>
+  <tr><td><code>scripts/item_defs/vehicles/…xml</code></td><td>Définition du char, écrite seulement si tu changes un effet ou un échappement</td></tr>
+</table>
+<p>Clique sur un nom en jaune après la conversion pour lire le XML. Avant de te laisser installer, l'application relit tout ce qu'elle a produit et refuse un résultat incohérent.</p>
+<p class="note">Après une mise à jour du jeu, rouvre l'application et convertis de nouveau tes projets, surtout s'ils contiennent la définition du char. Une ancienne définition peut contredire la nouvelle version du jeu.</p>
+
+<h2 id="formats">Formats internes</h2>
+<ul>
+  <li><b>Repère :</b> le jeu utilise (x, y vers le haut, z vers l'avant). Blender reçoit (x, z, y), avec l'ordre des triangles inversé. Une unité vaut un mètre.</li>
+  <li><b>Sommets fixes :</b> <code>set3/xyznuvtbpc</code>, 32 octets : position, normale, UV, tangente, binormale.</li>
+  <li><b>Sommets animés :</b> <code>set3/xyznuviiiwwtbpc</code>, 40 octets, avec trois os par sommet. Les indices sont multipliés par 3 et les positions sont stockées dans le repère miroir des os.</li>
+  <li><b>Flux annexes :</b> <code>uv2</code> et <code>colour</code>, conservés.</li>
+  <li><b>Propriétés des matériaux Blender :</b> <code>wot_identifier</code>, <code>wot_fx</code> et <code>wot_props</code> (JSON). Modifie <code>wot_props</code> dans Material Properties, Custom Properties, pour régler un paramètre de shader précis.</li>
+</ul>
+
+<h2 id="dev">Modifier l'application</h2>
+<p>Le code Python est dans <code>wotexporter/</code> et l'interface dans <code>wotexporter/web/</code>. Depuis le dossier du projet :</p>
+<pre><code>python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\python main.py
+.\.venv\Scripts\python -m pytest tests</code></pre>
+<p>Pour recompiler, double-clique sur <code>compiler.bat</code>. Il faut Python 3.12 (64 bits) et une connexion Internet la première fois.</p>
+<p>Le script recrée <code>dist\WOT Exporter</code> et son ZIP. Les tests d'aller-retour lisent le jeu sans rien y écrire ; la variable <code>WOT_TANKS</code> choisit les chars, par exemple <code>ussr:R97_Object_140|default|undamaged</code>.</p>
+
+<h2 id="messages">Messages de conversion</h2>
+<table>
+  <tr><th>Message</th><th>Que faire</th></tr>
+  <tr><td>n'est rattaché à aucune pièce</td><td>Place l'objet dans la collection Hull, Turret, Gun ou Chassis</td></tr>
+  <tr><td>la racine WOT_… a été déplacée</td><td>Remets-la à sa place avec <kbd>Ctrl</kbd> + <kbd>Z</kbd> et déplace les maillages</td></tr>
+  <tr><td>n'a pas de dépliage UV</td><td>Mode Édition, <kbd>A</kbd>, puis <kbd>U</kbd>, « Smart UV Project »</td></tr>
+  <tr><td>Image illisible</td><td>Enregistre l'image (<kbd>Alt</kbd> + <kbd>S</kbd>) ou intègre-la : File, External Data, Pack Resources</td></tr>
+  <tr><td>groupes de sommets inconnus ignorés</td><td>Sans gravité pour une pièce venue d'un autre char. Sinon, renomme le groupe comme un os du squelette</td></tr>
+  <tr><td>utilise … os : le maximum est de 85</td><td>Sépare l'objet en deux (<kbd>P</kbd> en mode Édition)</td></tr>
+  <tr><td>Accès refusé</td><td>Ferme le jeu, puis recommence</td></tr>
+</table>
+<p>Une ligne « Corrigé » est informative : l'application a réglé le point elle-même.</p>
+
+<h2 id="jeu">Problèmes dans le jeu</h2>
+<table>
+  <tr><th>Symptôme</th><th>Piste</th></tr>
+  <tr><td>Rien ne change</td><td>Vérifie que le garage montre bien le char de base ou le style choisi, et la bonne tourelle ou le bon canon. Redémarre le jeu</td></tr>
+  <tr><td>Le mod a disparu après une mise à jour</td><td>Le jeu a changé de dossier <code>res_mods</code>. Rouvre l'application, convertis et installe de nouveau</td></tr>
+  <tr><td>Pièce noire ou mal éclairée</td><td>Dans Blender : mode Édition, <kbd>A</kbd>, <kbd>Maj</kbd> + <kbd>N</kbd> pour réorienter les faces. Vérifie aussi l'image de relief</td></tr>
+  <tr><td>Faces invisibles d'un côté</td><td>Faces retournées : même correction</td></tr>
+  <tr><td>Le jeu ne démarre plus</td><td>Désinstalle le mod depuis l'application. Le fichier <code>game.log</code>, dans le dossier du jeu, indique souvent le fichier en cause</td></tr>
+</table>
+<p>Les erreurs de l'application elle-même sont dans <code>.wotexporter\journal.txt</code>, dans ton dossier utilisateur.</p>
+
+<h2 id="limites">Limites et versions</h2>
+<ul>
+  <li><b>Client européen 2.4.2.2 :</b> lecture, export et reconversion contrôlés automatiquement en comparant les fichiers. L'affichage dans le jeu lancé n'a pas été contrôlé : commence par un mod simple.</li>
+  <li><b>Clients chinois et russe (Mir Tankov) :</b> prévus mais non testés. Ouvre leur dossier dans Réglages. Si leurs fichiers suivent encore le même format, ils fonctionneront.</li>
+  <li>Quelques véhicules sont déclarés dans le jeu sans leurs modèles 3D. Le viewer l'indique.</li>
+  <li>Les modèles de collision, les sons et les animations de séquences des styles ne sont pas modifiables ici.</li>
+</ul>
+<h3>Crédits</h3>
+<p>Merci à <a href="https://github.com/wotcuk/WoT-Blender-Toolkit" target="_blank" rel="noopener">WoT-Blender-Toolkit</a> et à <a href="https://github.com/mikeoverbay/TankExporter" target="_blank" rel="noopener">TankExporter</a>, dont les travaux publics ont aidé à comprendre les formats du jeu. Affichage 3D : three.js (licence MIT). Projet indépendant de Wargaming ; les modèles et textures du jeu leur appartiennent.</p>
+</main>
+</body>
+</html>

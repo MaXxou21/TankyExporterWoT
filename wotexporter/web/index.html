@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOT Exporter</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./lib/three.module.js"}}</script>
+</head>
+<body>
+<header>
+  <strong class="brand">WOT Exporter</strong>
+  <nav role="tablist">
+    <button role="tab" data-tab="export" aria-selected="true">WoT vers Blender</button>
+    <button role="tab" data-tab="back" aria-selected="false">Blender vers WoT</button>
+    <button role="tab" data-tab="mods" aria-selected="false">Mods installés</button>
+    <button role="tab" data-tab="settings" aria-selected="false">Réglages</button>
+    <button role="tab" data-tab="help" aria-selected="false">Aide</button>
+  </nav>
+  <span id="status" class="muted"></span>
+</header>
+
+<main id="tab-export">
+  <aside class="list">
+    <div class="filters">
+      <input id="q" type="search" placeholder="Rechercher un char" aria-label="Rechercher un char">
+      <div class="row">
+        <select id="f-nation" aria-label="Nation"><option value="">Toutes les nations</option></select>
+        <select id="f-class" aria-label="Type"><option value="">Tous les types</option></select>
+      </div>
+      <div id="tiers" class="tiers" role="group" aria-label="Tiers"></div>
+      <label class="check"><input type="checkbox" id="f-special"> Variantes de modes spéciaux</label>
+    </div>
+    <div id="tanks" class="tanks" role="listbox" aria-label="Chars"></div>
+    <div id="count" class="foot muted"></div>
+  </aside>
+
+  <section class="view">
+    <canvas id="canvas"></canvas>
+    <div id="view-title"></div>
+    <div id="view-empty" class="empty"></div>
+    <div class="tools">
+      <button data-view="wire" aria-pressed="false">Maillage</button>
+      <button data-view="hp" aria-pressed="false">Points d'ancrage</button>
+      <button data-view="spin" aria-pressed="false">Rotation</button>
+      <button data-view="reset">Recentrer</button>
+    </div>
+    <div id="pick" class="pick" hidden></div>
+  </section>
+
+  <aside class="panel" id="config" hidden>
+    <h2>Modèle</h2>
+    <label>Style <select id="s-skin"></select></label>
+    <label>État <select id="s-state"></select></label>
+    <label>Tourelle <select id="s-turret"></select></label>
+    <label>Canon <select id="s-gun"></select></label>
+    <label>Châssis <select id="s-chassis"></select></label>
+    <h2>Pièces affichées</h2>
+    <div id="parts"></div>
+    <h2>Export</h2>
+    <label class="check"><input type="checkbox" data-fmt="blend" checked> Scène Blender (.blend), conseillé</label>
+    <label class="check"><input type="checkbox" data-fmt="fbx"> FBX (.fbx)</label>
+    <label class="check"><input type="checkbox" data-fmt="glb"> glTF (.glb)</label>
+    <label class="check"><input type="checkbox" id="o-hd" checked> Textures HD</label>
+    <label class="check"><input type="checkbox" id="o-seg"> Maillons de chenille</label>
+    <button id="go-export" class="primary">Exporter vers Blender</button>
+    <div id="export-out"></div>
+  </aside>
+</main>
+
+<main id="tab-back" class="page" hidden>
+  <div class="cols">
+    <section>
+      <h1>Renvoyer un modèle dans le jeu</h1>
+      <p class="muted">Enregistre ton travail dans Blender (Ctrl+S), choisis le projet ici, puis convertis.</p>
+      <h2>Projet</h2>
+      <div id="projects" class="projects"></div>
+      <button id="pick-file">Choisir un autre fichier</button>
+    </section>
+    <section id="back-opts" hidden>
+      <h2 id="back-title"></h2>
+      <label>Fichier <select id="b-file"></select></label>
+      <label>Remplacer dans le jeu <select id="b-skin"></select></label>
+      <fieldset><legend>Pièces à remplacer</legend><div id="b-parts" class="wrap"></div></fieldset>
+      <label>Effet de tir <select id="b-gunfx"></select></label>
+      <label>Fumée d'échappement <select id="b-exhaust"></select></label>
+      <label class="check"><input type="checkbox" id="b-lods"> Garder les modèles du jeu de loin (LOD)</label>
+      <button id="go-convert" class="primary">Convertir et vérifier</button>
+      <div id="convert-out"></div>
+    </section>
+  </div>
+</main>
+
+<main id="tab-mods" class="page" hidden>
+  <h1>Mods installés</h1>
+  <p class="muted">La désinstallation remet les fichiers qui étaient présents avant.</p>
+  <div id="installs"></div>
+</main>
+
+<main id="tab-settings" class="page" hidden>
+  <h1>Réglages</h1>
+  <div class="form">
+    <label for="c-game">Dossier de World of Tanks</label>
+    <div class="row"><input id="c-game" spellcheck="false"><button data-pick="folder" data-for="c-game">Parcourir</button><button id="c-open" class="primary">Ouvrir</button></div>
+    <label for="c-blender">Blender (blender.exe)</label>
+    <div class="row"><input id="c-blender" spellcheck="false"><button data-pick="blender" data-for="c-blender">Parcourir</button></div>
+    <label for="c-ws">Dossier des projets</label>
+    <div class="row"><input id="c-ws" spellcheck="false"><button data-pick="folder" data-for="c-ws">Parcourir</button></div>
+    <div><button id="c-save">Enregistrer</button></div>
+  </div>
+  <p id="c-info" class="muted"></p>
+</main>
+
+<main id="tab-help" hidden><iframe title="Guide" data-src="aide.html"></iframe></main>
+
+<div id="busy" role="status" hidden><div><p id="busy-msg"></p><progress id="busy-bar" max="1" value="0"></progress></div></div>
+<dialog id="dlg"><div class="dlg-head"><strong id="dlg-title"></strong><button id="dlg-close">Fermer</button></div><pre id="dlg-text"></pre></dialog>
+<div id="toast" role="alert" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
