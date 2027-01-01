@@ -21,7 +21,7 @@ Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extr
 
 | Quoi | Où |
 | --- | --- |
-| Projets Blender | `Documents\Tanky Exporter WoT` (modifiable dans Réglages). Si `Documents\WOT Exporter` existe déjà, il reste utilisé |
+| Projets Blender | `Documents\Tanky Exporter WoT` (modifiable dans Réglages, y compris vers un autre disque). Si `Documents\WOT Exporter` existe déjà, il reste utilisé |
 | Archives `.wotmod` | Dossier `mods` à côté des projets |
 | Réglages, sauvegardes, journal d'erreurs | `.wotexporter` dans ton dossier utilisateur |
 | Mods installés | `res_mods\<version>` dans le dossier du jeu |

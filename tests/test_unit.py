@@ -133,3 +133,31 @@ def test_darkened():
     a, b = textures.encode_dds(im, "DXT1"), textures.encode_dds(dark, "DXT1")
     assert textures.darkened(b, a) and not textures.darkened(a, a)
     assert not textures.darkened(textures.encode_dds(im.point(lambda v: 255 - v), "DXT1"), a)
+
+
+def test_workspace_change(tmp_path, monkeypatch):
+    import time
+    from wotexporter import server
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path / "data")
+    a, b = tmp_path / "ancien", tmp_path / "disque é" / "nouveau"
+    for n in ("char1", "char2"):
+        (a / n / "textures").mkdir(parents=True)
+        (a / n / "project.json").write_text(n)
+        (a / n / "textures" / "t.png").write_bytes(b"x")
+    app = server.App()
+    app.api_settings({"workspace": str(a)})
+    r = app.api_settings({"workspace": str(b)})
+    assert app.workspace == b and b.is_dir() and r["oldProjects"] == 2
+    (b / "char2").mkdir()
+    (b / "char2" / "project.json").write_text("récent")
+    app.api_copy_projects({"from": str(a)})
+    while app.job["running"]:
+        time.sleep(0.02)
+    assert app.job["result"] == {"copied": 1, "kept": ["char2"]}
+    assert (b / "char1" / "textures" / "t.png").read_bytes() == b"x" and (b / "char2" / "project.json").read_text() == "récent"
+    assert (a / "char1" / "project.json").exists()
+    assert server.App().workspace == b  # conservé au redémarrage
+    for bad in ("relatif", str(a / "char1" / "project.json")):
+        with pytest.raises(gamefiles.GameError):
+            app.api_settings({"workspace": bad})
+    assert app.workspace == b

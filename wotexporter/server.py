@@ -5,9 +5,11 @@ import json
 import mimetypes
 import os
 import secrets
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -246,6 +248,8 @@ class App:
         out = []
         if self.workspace.is_dir():
             for f in self.workspace.glob("*/project.json"):
+                if f.parent.name.endswith(".copie"):
+                    continue
                 try:
                     p = json.loads(f.read_text("utf-8"))
                     files = sorted((x for x in f.parent.iterdir() if x.suffix.lower() in (".blend", ".fbx", ".glb", ".gltf")), key=lambda x: -x.stat().st_mtime)
@@ -299,15 +303,62 @@ class App:
     def api_uninstall(self, a):
         return self.installs.uninstall(a["id"])
 
+    @staticmethod
+    def _check_workspace(path: str) -> None:
+        """Refuse tout de suite un dossier inutilisable, plutôt qu'au milieu d'un export."""
+        p = Path(path)
+        if not p.is_absolute():
+            raise GameError(r"Indique un chemin complet, par exemple D:\Blender\Tanky Exporter WoT.")
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=p):
+                pass
+        except OSError as exc:
+            raise GameError(f"Impossible d'écrire dans « {path} ». Vérifie que le disque est branché et que tu as le droit d'y écrire.") from exc
+
+    def _projects_in(self, folder: Path) -> list[Path]:
+        return sorted(f.parent for f in folder.glob("*/project.json")) if folder.is_dir() else []
+
+    def api_copy_projects(self, a):
+        """Copie les projets d'un ancien dossier de travail. Les originaux ne sont ni modifiés ni supprimés."""
+        src, dst = Path(a["from"]), self.workspace
+        if str(src) not in self.cfg.get("old_workspaces", []):
+            raise GameError("Dossier inconnu.")
+        todo = self._projects_in(src)
+
+        def work(progress):
+            done, kept = 0, []
+            for i, p in enumerate(todo):
+                progress(i / max(1, len(todo)), f"Copie de {p.name}")
+                if (dst / p.name).exists():
+                    kept.append(p.name)  # ne jamais écraser un projet
+                    continue
+                tmp = dst / f"{p.name}.copie"  # renommé à la fin : une copie interrompue n'apparaît pas comme un projet valide
+                shutil.rmtree(tmp, ignore_errors=True)
+                shutil.copytree(p, tmp)
+                tmp.rename(dst / p.name)
+                done += 1
+            return {"copied": done, "kept": kept}
+        return self.start("copy", work)
+
     def api_settings(self, a):
+        before = self.workspace
+        if (a.get("workspace") or "").strip().strip('"'):
+            self._check_workspace(a["workspace"].strip().strip('"'))
         for k in ("blender", "workspace"):
             if k in a:
                 v = (a[k] or "").strip().strip('"')
                 if k == "blender" and v and not (Path(v).is_file() and Path(v).name.lower() == "blender.exe"):
                     raise GameError("Choisis le fichier blender.exe.")
                 self.cfg[k] = v
+        moved = 0
+        if self.workspace != before:
+            moved = len(self._projects_in(before))
+            old = self.cfg.setdefault("old_workspaces", [])
+            if str(before) not in old:
+                old.append(str(before))
         self.save_cfg()
-        return self.state()
+        return {**self.state(), "oldWorkspace": str(before), "oldProjects": moved}
 
     def api_pick(self, a):
         """Boîte de dialogue native."""

@@ -305,13 +305,26 @@ function renderState() {
   $('c-info').textContent = state.resMods ? `Les mods seront installés dans ${state.resMods}` : '';
 }
 document.querySelectorAll('[data-pick]').forEach(b => {
-  b.onclick = guard(async () => { const { path } = await api('pick', { kind: b.dataset.pick }); if (path) $(b.dataset.for).value = path; });
+  b.onclick = guard(async () => { const { path } = await api('pick', { kind: b.dataset.pick }); if (!path) return; $(b.dataset.for).value = path; if (b.dataset.for !== 'c-game') await saveSettings(); });
 });
-$('c-save').onclick = guard(async () => {
-  state = await api('settings', { blender: $('c-blender').value, workspace: $('c-ws').value });
+async function saveSettings() {
+  const r = await api('settings', { blender: $('c-blender').value, workspace: $('c-ws').value });
+  state = r;
   renderState();
   toast('Réglages enregistrés.', true);
-});
+  if (r.oldWorkspace === r.workspace) return;
+  project = null;
+  $('back-opts').hidden = true;
+  $('c-copy').replaceChildren();
+  if (!r.oldProjects) return;
+  const n = r.oldProjects > 1 ? `${r.oldProjects} projets sont restés` : '1 projet est resté';
+  $('c-copy').append(el('p', {}, `${n} dans ${r.oldWorkspace}. La copie les rend visibles ici, sans toucher aux originaux.`),
+    el('button', { onclick: guard(async () => {
+      const c = await job('copy_projects', { from: r.oldWorkspace });
+      $('c-copy').replaceChildren(el('p', { class: 'ok' }, `Projets copiés : ${c.copied}.${c.kept.length ? ` Déjà présents, non remplacés : ${c.kept.join(', ')}.` : ''}`));
+    }) }, 'Copier dans le nouveau dossier'));
+}
+$('c-save').onclick = guard(saveSettings);
 async function openGame(path) {
   state = await job('open', { path });
   effects = project = modded = null;
