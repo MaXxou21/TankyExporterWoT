@@ -91,6 +91,18 @@ class Installs:
         return {"removed": done, "kept": kept}
 
 
+def delete_wgpdc(root: Path) -> str:
+    """Supprime data.wgpdc à la racine du jeu. Un échec ne remet pas en cause l'installation du mod."""
+    f = Path(root) / "data.wgpdc"
+    if not f.is_file():
+        return "absent"
+    try:
+        f.unlink()
+    except OSError:
+        return "locked"
+    return "deleted"
+
+
 def write_wotmod(path: Path, files: dict[str, bytes], name: str, version: str = "1.0.0") -> None:
     """Archive .wotmod : ZIP non compressé, seul format accepté par le client."""
     meta = (f"<root>\n\t<id>wotexporter.{escape(name.lower())}</id>\n\t<version>{escape(version)}</version>\n"

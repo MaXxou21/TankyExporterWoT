@@ -126,6 +126,22 @@ class Catalog:
         info["skins"] = skins
         return info
 
+    def skin_counts(self) -> dict[str, int]:
+        """Nombre de styles 3D par char, pour ceux qui en ont au moins un dans les fichiers du jeu."""
+        out = {}
+        for tank_id in self.tanks:
+            try:
+                sets: dict[str, list[str]] = {}
+                for m in self.xml(tank_id).iter("models"):
+                    for st in m.find("sets") if m.find("sets") is not None else ():
+                        sets.setdefault(st.tag, []).append(text(st, "undamaged"))
+                n = sum(any(p and self.g.exists(p) for p in paths) for paths in sets.values())
+            except (GameError, ValueError):
+                continue
+            if n:
+                out[tank_id] = n
+        return out
+
     @staticmethod
     def _first_floats(el, tag: str) -> list[float]:
         for n in el.iter(tag):

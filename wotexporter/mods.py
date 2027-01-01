@@ -4,7 +4,6 @@ from __future__ import annotations
 import copy
 import os
 import re
-import threading
 import zipfile
 from pathlib import Path
 
@@ -25,7 +24,7 @@ class ModFiles:
         self.base, self.path = base, Path(path)
         self.entries: dict[str, str] = {}  # chemin normalisé -> emplacement réel
         self.names: dict[str, str] = {}
-        self._zip, self._lock = None, threading.Lock()
+        self._zip = False
         self._changed: dict[str, bool] = {}
         if self.path.is_dir():
             n = 0
@@ -38,10 +37,12 @@ class ModFiles:
                     self._add(f if rel == "." else f"{rel}/{f}", os.path.join(folder, f))
         elif self.path.is_file():
             try:
-                self._zip = zipfile.ZipFile(self.path)
+                with zipfile.ZipFile(self.path) as z:
+                    names = z.namelist()
             except (zipfile.BadZipFile, OSError):
                 raise GameError(f"Archive illisible : {self.path}") from None
-            for name in self._zip.namelist():
+            self._zip = True
+            for name in names:
                 if not name.endswith("/"):
                     self._add(name, name)
         else:
@@ -88,17 +89,28 @@ class ModFiles:
         where = self.entries.get(self.norm(path))
         if where is None:
             return self.base.read(path)
-        if self._zip is None:
+        if not self._zip:
             return Path(where).read_bytes()
-        with self._lock:
-            return self._zip.read(where)
+        # Rouverte à chaque lecture : garder l'archive ouverte empêcherait de la déplacer ou de la supprimer.
+        with zipfile.ZipFile(self.path) as z:
+            return z.read(where)
 
     def read_xml(self, path: str):
         return bxml.parse(self.read(path))
 
-    def close(self) -> None:
-        if self._zip is not None:
-            self._zip.close()
+
+class BuiltFiles(ModFiles):
+    """Résultat d'une conversion encore en mémoire, posé sur les fichiers du jeu : sert à l'aperçu."""
+
+    def __init__(self, base: GameFiles, files: dict[str, bytes]):
+        self.base, self.path, self.files = base, Path(), files
+        self.names = {k.lower(): k for k in files}
+        self.entries = self.names
+        self._changed = {}
+
+    def read(self, path: str) -> bytes:
+        name = self.names.get(self.norm(path))
+        return self.files[name] if name else self.base.read(path)
 
 
 def catalog_for(catalog: Catalog, mod: ModFiles) -> Catalog:
@@ -202,13 +214,30 @@ def _scan_tank(cat: Catalog, mod: ModFiles, tank_id: str) -> list[dict]:
     return out
 
 
+def archives(folder: Path) -> list[Path]:
+    """Tous les mods empaquetés d'un dossier, sous-dossiers compris."""
+    out = []
+    for where, _dirs, files in os.walk(folder):
+        out += [Path(where, f) for f in files if f.lower().endswith((".wotmod", ".mtmod"))]
+        if len(out) > 500:
+            raise GameError(f"« {folder} » contient plus de 500 mods. Choisis un dossier plus précis.")
+    return sorted(out, key=lambda f: str(f).lower())
+
+
 def find_sources(game: GameFiles, extra: list[str], where: str = "res_mods") -> list[dict]:
     """Emplacements à examiner : versions de res_mods (travail en cours), .wotmod du jeu (« mods »), ou ajouts à la main (« added »)."""
     if where == "added":
-        return [{"path": p, "name": p, "added": True} for p in extra if Path(p).exists()]
+        out = []
+        for p in extra:
+            if not Path(p).exists():
+                continue
+            inside = archives(Path(p)) if Path(p).is_dir() else []
+            out.append({"path": p, "name": p, "added": True, "archives": len(inside)})
+            out += [{"path": str(f), "name": str(f.relative_to(p)), "added": False} for f in inside]
+        return out
     if where == "mods":
         root = game.root / "mods"
-        return [{"path": str(f), "name": f"mods\\{f.relative_to(root)}", "added": False} for f in sorted(root.rglob("*.wotmod"))]
+        return [{"path": str(f), "name": f"mods\\{f.relative_to(root)}", "added": False} for f in archives(root)]
     out = []
     res = game.root / "res_mods"
     for d in sorted((p for p in res.glob("*") if p.is_dir()), key=lambda p: [int(x) for x in re.findall(r"\d+", p.name)], reverse=True) if res.is_dir() else ():

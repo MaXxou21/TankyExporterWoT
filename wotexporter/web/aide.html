@@ -65,6 +65,7 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
 
 <h2 id="premier">Premier mod en 10 minutes</h2>
 <h3>1. Exporter un char</h3>
+<p>Dans la liste, 🎨 signale les chars qui ont au moins un skin 3D. Le bouton <b>Chars avec skins 3D</b> n'affiche que ceux-là. Le premier repérage prend quelques secondes.</p>
 <ol>
   <li>Dans <b>WoT vers Blender</b>, cherche un char par son nom, ou filtre par nation, type et tier.</li>
   <li>Fais-le tourner avec le bouton gauche de la souris et zoome avec la molette.</li>
@@ -85,6 +86,14 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
   <li>Lance le jeu et regarde le char dans le garage.</li>
 </ol>
 <p class="note">Le mod n'est visible que par toi, et seulement sur ce char, avec l'apparence choisie dans « Remplacer dans le jeu ». Pour voir une modification du char de base, retire le style 3D dans le garage.</p>
+
+<h3>L'aperçu et l'installation</h3>
+<ul>
+  <li>Le viewer montre le char tel qu'il sera dans le jeu. Après avoir enregistré dans Blender, clique sur <b>Actualiser l'aperçu</b>.</li>
+  <li>Glisse le bord gauche du panneau de droite pour l'élargir ou le réduire.</li>
+  <li><b>Installer dans le jeu</b> supprime aussi <code>data.wgpdc</code> à la racine du jeu. Cette suppression est définitive. Pour la désactiver, ouvre <b>Plus de paramètres</b> ; ton choix est retenu.</li>
+  <li><b>Ouvrir dans le dossier</b> montre les fichiers du char installés dans <code>res_mods</code>.</li>
+</ul>
 
 <h2 id="retirer">Retirer un mod</h2>
 <p>Ouvre <b>Mods installés</b> et clique sur <b>Désinstaller</b>. Si un autre mod occupait les mêmes emplacements, ses fichiers sont remis en place. Un fichier que tu as changé à la main depuis l'installation est conservé et signalé.</p>
@@ -159,13 +168,13 @@ Chassis, Turret, Gun     même principe
 </table>
 <ul>
   <li><b>Ajouter un échappement :</b> duplique <code>HP_Track_Exhaus_1</code>, nomme la copie avec le numéro suivant et laisse-la sous <code>WOT_Hull</code>. Elle est déclarée toute seule dans le XML du char.</li>
-  <li><b>Changer l'effet de tir ou la fumée :</b> utilise les deux listes de l'onglet Blender vers WoT. Elles contiennent les effets utilisés par les chars de ton jeu.</li>
+  <li><b>Changer l'effet de tir ou la fumée :</b> dans l'onglet Blender vers WoT, ouvre <b>Plus de paramètres</b>. Elles contiennent les effets utilisés par les chars de ton jeu.</li>
 </ul>
 
 <h2 id="reprendre">Reprendre un char déjà modifié</h2>
 <p>L'onglet <b>Mods vers Blender</b> rouvre des chars modifiés, faits avec cette application ou un autre outil.</p>
 <ol>
-  <li>Choisis où chercher : <b>res_mods</b> (tes mods en cours, affiché en premier), <b>mods</b> (les <code>.wotmod</code> finalisés) ou <b>Ajoutés</b>. Le dossier <code>mods</code> n'est lu que si tu cliques dessus. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> ou <b>Ajouter un .wotmod</b>.</li>
+  <li>Choisis où chercher : <b>res_mods</b> (tes mods en cours, affiché en premier), <b>mods</b> (les <code>.wotmod</code> finalisés) ou <b>Ajoutés</b>. Le dossier <code>mods</code> n'est lu que si tu cliques dessus. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> (tous les <code>.wotmod</code> du dossier et de ses sous-dossiers sont lus) ou <b>Ajouter un .wotmod</b>.</li>
   <li>Choisis un char : le viewer affiche la version modifiée.</li>
   <li>Clique sur <b>Exporter vers Blender</b>, modifie-le, puis reviens par <b>Blender vers WoT</b> comme d'habitude.</li>
 </ol>

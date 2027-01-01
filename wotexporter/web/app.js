@@ -1,4 +1,5 @@
 import { Viewer } from './viewer.js';
+import { flag } from './flags.js';
 
 const $ = id => document.getElementById(id);
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
@@ -58,23 +59,25 @@ async function job(name, args) {
 }
 
 let state, tanks = [], tank = null, sel = {}, tiers = new Set(), viewer, effects = null, project = null, loadSeq = 0;
-let mode = 'export', source = '', modded = {}, where = 'res_mods'; // source : mod affiché, vide pour les fichiers du jeu
+let mode = 'export', source = '', modded = {}, where = 'res_mods', nation = '', skins = null, onlySkins = false; // source : mod affiché, vide pour les fichiers du jeu
 
 // ---------------------------------------------------------------- onglets
+const VIEWS = ['export', 'modded', 'back'];
 function tab(name) {
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === name);
-  for (const m of document.querySelectorAll('main')) m.hidden = m.id !== `tab-${name === 'modded' ? 'export' : name}`;
-  if (name === 'export' || name === 'modded') setMode(name);
-  if (name === 'back') guard(loadProjects)();
+  for (const m of document.querySelectorAll('main')) m.hidden = m.id !== `tab-${VIEWS.includes(name) ? 'export' : name}`;
+  if (VIEWS.includes(name)) setMode(name);
+  if (name === 'back') guard(async () => { await loadProjects(); if (project && !source) await look(); })();
   if (name === 'mods') guard(loadInstalls)();
   const guide = document.querySelector('#tab-help iframe');
   if (name === 'help' && !guide.src) guide.src = guide.dataset.src;
 }
 
-/** Les onglets « WoT » et « Mods » partagent le viewer : seule la liste de gauche change. */
+/** Ces trois onglets partagent le viewer : seuls la liste de gauche et le panneau de droite changent. */
 function setMode(name) {
   $('game-list').hidden = name !== 'export';
   $('modded-list').hidden = name !== 'modded';
+  $('back-list').hidden = name !== 'back';
   if (name !== mode) {
     mode = name;
     clearView();
@@ -88,33 +91,58 @@ function clearView() {
   viewer?.clear();
   viewer?.draw();
   $('config').hidden = $('pick').hidden = true;
+  $('back-opts').hidden = mode !== 'back' || !project;
+  $('grip').hidden = $('back-opts').hidden;
   $('view-title').replaceChildren();
-  $('view-empty').textContent = mode === 'modded' ? 'Choisis un char modifié dans la liste' : 'Choisis un char dans la liste';
+  $('view-empty').textContent = { modded: 'Choisis un char modifié dans la liste', back: 'Enregistre ton travail dans Blender (Ctrl+S), puis choisis le projet dans la liste' }[mode] || 'Choisis un char dans la liste';
   for (const b of document.querySelectorAll('.tank')) b.setAttribute('aria-selected', 'false');
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 
 // ---------------------------------------------------------------- liste des chars
 function renderList() {
-  const q = $('q').value.trim().toLowerCase(), na = $('f-nation').value, cl = $('f-class').value, sp = $('f-special').checked;
+  const q = $('q').value.trim().toLowerCase(), na = nation, cl = $('f-class').value, sp = $('f-special').checked;
   const list = tanks.filter(t => (!q || `${t.name} ${t.short} ${t.tag}`.toLowerCase().includes(q)) && (!na || t.nation === na) &&
-    (!cl || t.class === cl) && (!tiers.size || tiers.has(t.tier)) && (sp || !t.special));
+    (!cl || t.class === cl) && (!tiers.size || tiers.has(t.tier)) && (sp || !t.special) && (!onlySkins || skins?.[t.id]));
   const groups = new Map();
   for (const t of list) (groups.get(t.nation) || groups.set(t.nation, []).get(t.nation)).push(t);
   const order = Object.keys(state.nations);
   const box = $('tanks');
   box.replaceChildren();
   for (const n of [...groups.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
-    box.append(el('h3', {}, groups.get(n)[0].nationName));
+    box.append(el('h3', {}, flag(n), groups.get(n)[0].nationName));
     for (const t of groups.get(n)) {
       box.append(el('button', { class: 'tank', role: 'option', 'data-id': t.id, 'aria-selected': String(t.id === tank?.id), title: t.tag, onclick: guard(() => selectTank(t.id)) },
-        el('span', { class: 't' }, ROMAN[t.tier] || t.tier), el('span', {}, t.name), el('span', { class: 'c' }, state.classes[t.class] || '')));
+        el('span', { class: 't' }, ROMAN[t.tier] || t.tier), el('span', { class: 's', title: skins?.[t.id] ? `${skins[t.id]} skin${skins[t.id] > 1 ? 's' : ''} 3D` : null }, skins?.[t.id] ? '🎨' : ''), el('span', { class: 'n' }, t.name), el('span', { class: 'c' }, state.classes[t.class] || '')));
     }
   }
-  if (!list.length) box.append(el('p', { class: 'foot muted' }, 'Aucun char ne correspond. Élargis les filtres.'));
+  if (!list.length) box.append(el('p', { class: 'foot muted' }, onlySkins && !skins ? 'Recherche des skins 3D en cours…' : 'Aucun char ne correspond. Élargis les filtres.'));
   $('count').textContent = `${list.length} chars`;
 }
-['q', 'f-nation', 'f-class', 'f-special'].forEach(i => $(i).addEventListener('input', renderList));
+['q', 'f-class', 'f-special'].forEach(i => $(i).addEventListener('input', renderList));
+$('f-skins').onclick = () => { onlySkins = !onlySkins; $('f-skins').setAttribute('aria-pressed', onlySkins); renderList(); };
+
+/** Menu des nations : un <select> ne peut pas contenir d'image. */
+function setNation(n) {
+  nation = n;
+  $('f-nation').replaceChildren(...[flag(n), n ? state.nations[n] || n : 'Toutes les nations'].filter(Boolean));
+  for (const b of $('nations').children) b.setAttribute('aria-selected', b.dataset.n === n);
+  openNations(false);
+  renderList();
+}
+function openNations(on) {
+  $('nations').hidden = !on;
+  $('f-nation').setAttribute('aria-expanded', on);
+  if (on) ($('nations').querySelector('[aria-selected=true]') || $('nations').firstChild)?.focus();
+}
+$('f-nation').onclick = () => openNations($('nations').hidden);
+$('nations').onkeydown = e => {
+  const all = [...$('nations').children], i = all.indexOf(document.activeElement);
+  const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to != null) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
+  if (e.key === 'Escape') { openNations(false); $('f-nation').focus(); }
+};
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu')) openNations(false); });
 
 const fill = (s, items, value) => { s.replaceChildren(...items.map(([v, t]) => el('option', { value: v }, t))); if (value != null) s.value = value; };
 const skinName = s => s === 'default' ? 'Char de base' : s.replace(`${tank?.tag}_`, '').replace(/_/g, ' ');
@@ -132,7 +160,7 @@ async function selectTank(id, mod, from = '') {
   fillGuns();
   if (mod?.gun) $('s-gun').value = mod.gun;
   $('o-seg').checked = !!mod?.segments;
-  $('config').hidden = false;
+  $('config').hidden = $('grip').hidden = false;
   $('export-out').replaceChildren();
   await show(false);
 }
@@ -141,21 +169,28 @@ function fillGuns() {
   fill($('s-gun'), guns.map(g => [g.tag, g.name]), guns.at(-1)?.tag);
 }
 
-async function show(keep) {
+/** Charge une scène dans le viewer. Renvoie son en-tête, ou null si une autre demande est passée devant. */
+async function draw(args, keep) {
   const mine = ++loadSeq;
-  sel = { tank_id: tank.id, skin: $('s-skin').value, state: $('s-state').value, turret: $('s-turret').value, gun: $('s-gun').value, chassis: $('s-chassis').value, source };
   $('view-empty').textContent = 'Chargement du modèle';
-  const buf = await (await request('/api/scene', { method: 'POST', body: JSON.stringify(sel) })).arrayBuffer();
-  if (mine !== loadSeq) return;
+  const buf = await (await request('/api/scene', { method: 'POST', body: JSON.stringify(args) })).arrayBuffer();
+  if (mine !== loadSeq) return null;
   $('pick').hidden = true;
   const head = viewer.load(buf, keep);
   $('view-empty').textContent = head.parts.length ? '' : "Ce modèle n'est pas présent dans les fichiers de ton jeu.";
+  if (head.errors.length) toast(head.errors.join('\n'));
+  return head;
+}
+
+async function show(keep) {
+  sel = { tank_id: tank.id, skin: $('s-skin').value, state: $('s-state').value, turret: $('s-turret').value, gun: $('s-gun').value, chassis: $('s-chassis').value, source };
+  const head = await draw(sel, keep);
+  if (!head) return;
   $('view-title').replaceChildren(tank.name, el('small', {}, `Tier ${ROMAN[tank.tier]}, ${tank.nationName}${sel.skin === 'default' ? '' : ', ' + skinName(sel.skin)}${source ? ', version modifiée' : ''}`));
   $('parts').replaceChildren(...head.parts.map(p => el('label', { class: 'part', title: p.model },
     el('input', { type: 'checkbox', checked: true, onchange: e => viewer.show(p.part, e.target.checked) }),
     partName(p.part) + (p.fallback ? ' (char de base)' : ''),
     el('small', {}, `${p.meshes.reduce((a, m) => a + m.tris, 0).toLocaleString('fr')} tri.`))));
-  if (head.errors.length) toast(head.errors.join('\n'));
 }
 ['s-skin', 's-state', 's-gun', 's-chassis'].forEach(i => { $(i).onchange = guard(() => show(true)); });
 $('s-turret').onchange = guard(() => { fillGuns(); return show(true); });
@@ -184,14 +219,14 @@ function renderModded() {
     const line = e => {
       const style = e.skin === 'default' ? 'Char de base' : e.skin.replace(`${e.tank.tag}_`, '').replace(/_/g, ' ');
       const b = el('button', { class: 'tank', role: 'option', 'aria-selected': 'false', title: `${e.tank.tag} : ${e.parts.map(partName).join(', ')}`, onclick: guard(() => selectTank(e.tank.id, e, s.path)) },
-        el('span', { class: 't' }, ROMAN[e.tank.tier] || e.tank.tier), el('span', {}, e.tank.name, el('small', {}, style)), el('span', { class: 'c' }, [e.kind === 'model' ? '' : 'Textures', e.state === 'destroyed' ? 'Épave' : ''].filter(Boolean).join(', ')));
+        el('span', { class: 't' }, ROMAN[e.tank.tier] || e.tank.tier), el('span', { class: 'n' }, e.tank.name, el('small', {}, style)), el('span', { class: 'c' }, [e.kind === 'model' ? '' : 'Textures', e.state === 'destroyed' ? 'Épave' : ''].filter(Boolean).join(', ')));
       b.entry = e;
       return b;
     };
     box.append(...s.tanks.filter(e => e.kind === 'model').map(line), ...s.tanks.filter(e => e.kind !== 'model').map(line));
     if (s.error) box.append(el('p', { class: 'muted' }, s.error));
     else if (s.unknown.length) box.append(el('p', { class: 'muted' }, `Chars absents de cette version du jeu : ${s.unknown.join(', ')}`));
-    else if (!s.tanks.length) box.append(el('p', { class: 'muted' }, 'Aucun char modifié ici.'));
+    else if (!s.tanks.length && !list.some(x => x !== s && x.path.startsWith(s.path + '\\'))) box.append(el('p', { class: 'muted' }, s.archives ? `${s.archives} mods trouvés, mais aucun ne modifie un char.` : 'Aucun char modifié ici.'));
   }
   if (!list.length) box.append(el('p', { class: 'muted' }, where === 'added' ? 'Ajoute un dossier ou un .wotmod rangé ailleurs sur ton PC.' : `Aucun char modifié dans le dossier ${where} du jeu.`));
   clearView();
@@ -231,11 +266,38 @@ $('go-export').onclick = guard(async () => {
 // ---------------------------------------------------------------- retour
 async function loadProjects() {
   const list = state.game ? await api('projects') : [];
-  $('projects').replaceChildren(...list.map(p => el('button', { class: 'project', 'aria-pressed': String(p.folder === project?.folder), onclick: guard(() => openProject(p)) },
-    el('span', {}, p.label), el('small', {}, `${p.tank.name}, tier ${ROMAN[p.tank.tier]}, enregistré le ${new Date(p.mtime * 1000).toLocaleString('fr', { dateStyle: 'short', timeStyle: 'short' })}`))));
+  $('projects').replaceChildren(...list.map(p => el('button', { class: 'project', 'aria-pressed': String(p.folder === project?.folder), title: p.folder, onclick: guard(() => openProject(p)) },
+    el('span', {}, p.label), el('small', {}, `${p.tank.name}, ${new Date(p.mtime * 1000).toLocaleString('fr', { dateStyle: 'short', timeStyle: 'short' })}`))));
   if (!list.length) $('projects').append(el('p', { class: 'muted' }, "Aucun projet pour l'instant. Exporte d'abord un char depuis « WoT vers Blender »."));
   return list;
 }
+
+const backArgs = () => ({ file: $('b-file').value, target_skin: $('b-skin').value, parts: [...document.querySelectorAll('#b-parts input:checked')].map(i => i.value),
+  keep_lods: $('b-lods').checked, gunEffect: $('b-gunfx').value, exhaust: $('b-exhaust').value });
+
+/** Montre un résultat de conversion, exactement comme il sera dans le jeu. */
+async function showResult(r, keep) {
+  source = r.source;
+  if (await draw({ ...r.sel, source: r.source }, keep)) $('view-title').replaceChildren(project.tank.name, el('small', {}, r.source === '@built' ? 'Résultat de la conversion' : 'Aperçu du fichier Blender'));
+}
+let lookSeq = 0;
+async function look() {
+  const mine = ++lookSeq;
+  clearView();
+  if (!$('b-file').value) { $('view-empty').textContent = 'Ce projet ne contient aucun fichier .blend, .fbx ou .glb.'; return; }
+  $('view-title').replaceChildren(project.tank.name);
+  $('view-empty').textContent = 'Blender lit ton fichier, quelques secondes…';
+  $('convert-out').replaceChildren();
+  try {
+    const r = await api('look', backArgs());
+    if (mine === lookSeq && mode === 'back') await showResult(r, false);
+  } catch (e) {
+    if (mine === lookSeq && mode === 'back') $('view-empty').textContent = `Aperçu impossible : ${e.message}`;
+  }
+}
+$('b-look').onclick = look;
+$('b-file').onchange = $('b-skin').onchange = look;
+$('b-wgpdc').onchange = guard(() => { state.ui.wgpdc = $('b-wgpdc').checked; return api('ui', { wgpdc: state.ui.wgpdc }); });
 
 async function openProject(p, file) {
   project = p;
@@ -250,9 +312,9 @@ async function openProject(p, file) {
   $('b-parts').replaceChildren(...p.parts.map(x => el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: true, value: x }), partName(x))));
   fill($('b-gunfx'), [['', `Inchangé${p.effects.gunEffect || gun?.effects ? ` (${p.effects.gunEffect || gun.effects})` : ''}`], ...effects.guns.map(x => [x, x])], '');
   fill($('b-exhaust'), [['', `Inchangé${p.effects.exhaust || d.hull.exhaust ? ` (${p.effects.exhaust || d.hull.exhaust})` : ''}`], ...effects.exhaust.map(x => [x, x === 'null' ? 'Aucune fumée' : x])], '');
-  $('convert-out').replaceChildren();
-  $('back-opts').hidden = false;
-  for (const b of document.querySelectorAll('.project')) b.setAttribute('aria-pressed', b.firstChild.textContent === p.label);
+  $('b-wgpdc').checked = state.ui.wgpdc;
+  for (const b of document.querySelectorAll('.project')) b.setAttribute('aria-pressed', b.title === p.folder);
+  await look();
 }
 
 $('pick-file').onclick = guard(async () => {
@@ -267,17 +329,21 @@ $('pick-file').onclick = guard(async () => {
 
 const size = n => n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`;
 $('go-convert').onclick = guard(async () => {
-  const parts = [...document.querySelectorAll('#b-parts input:checked')].map(i => i.value);
-  if (!parts.length) throw new Error('Choisis au moins une pièce à remplacer.');
+  const args = backArgs();
+  if (!args.parts.length) throw new Error('Choisis au moins une pièce à remplacer.');
   if (!$('b-file').value) throw new Error('Ce projet ne contient aucun fichier .blend, .fbx ou .glb.');
   $('convert-out').replaceChildren();
-  const r = await job('convert', { file: $('b-file').value, target_skin: $('b-skin').value, parts, keep_lods: $('b-lods').checked, gunEffect: $('b-gunfx').value, exhaust: $('b-exhaust').value });
+  lookSeq++;
+  const r = await job('convert', args);
   const readable = f => /\.(xml|model|visual_processed)$/.test(f);
   const done = el('div');
   const act = el('div', { class: 'actions' },
     el('button', { class: 'primary', onclick: guard(async () => {
-      const i = await api('install');
-      done.replaceChildren(el('p', { class: 'ok' }, 'Mod installé. Redémarre le jeu pour le voir.'), el('p', { class: 'muted' }, i.root + (i.backups ? `. ${i.backups} fichiers existants sauvegardés.` : '')));
+      const i = await api('install', { wgpdc: $('b-wgpdc').checked });
+      const cache = { deleted: 'data.wgpdc supprimé.', locked: "data.wgpdc n'a pas pu être supprimé : ferme le jeu, puis installe de nouveau." }[i.wgpdc];
+      done.replaceChildren(...[el('p', { class: 'ok' }, 'Mod installé. Redémarre le jeu pour le voir.'), el('p', { class: 'muted' }, i.folder + (i.backups ? `. ${i.backups} fichiers existants sauvegardés.` : '')),
+        cache && el('p', { class: i.wgpdc === 'locked' ? 'warn' : 'muted' }, cache), el('button', { onclick: guard(() => api('reveal', { path: i.folder })) }, 'Ouvrir dans le dossier')].filter(Boolean));
+      done.scrollIntoView({ block: 'nearest' });
     }) }, 'Installer dans le jeu'),
     el('button', { onclick: guard(async () => {
       const w = await api('wotmod');
@@ -286,6 +352,7 @@ $('go-convert').onclick = guard(async () => {
   $('convert-out').replaceChildren(el('p', { class: 'ok' }, 'Conversion réussie, fichiers vérifiés'), notes(r.warnings, r.fixes), act, done,
     el('h2', {}, `${r.files.length} fichiers générés`),
     el('table', { class: 'files' }, ...r.files.map(f => el('tr', {}, el('td', {}, readable(f.path) ? el('button', { class: 'link', title: 'Afficher le XML', onclick: guard(() => preview(f.path)) }, f.path) : f.path), el('td', { class: 'muted' }, size(f.size))))));
+  await showResult(r, true);
 });
 async function preview(path) {
   $('dlg-text').textContent = (await api('preview', { path })).text;
@@ -326,7 +393,6 @@ async function saveSettings() {
   toast('Réglages enregistrés.', true);
   if (r.oldWorkspace === r.workspace) return;
   project = null;
-  $('back-opts').hidden = true;
   $('c-copy').replaceChildren();
   if (!r.oldProjects) return;
   const n = r.oldProjects > 1 ? `${r.oldProjects} projets sont restés` : '1 projet est resté';
@@ -341,16 +407,40 @@ async function openGame(path) {
   state = await job('open', { path });
   effects = project = null;
   modded = {};
-  $('back-opts').hidden = true;
+  skins = null;
   tanks = await api('tanks');
   const present = new Set(tanks.map(t => t.nation));
-  fill($('f-nation'), [['', 'Toutes les nations'], ...Object.entries(state.nations).filter(([k]) => present.has(k)), ...[...present].filter(n => !state.nations[n]).map(n => [n, n])], '');
+  const list = [...Object.keys(state.nations).filter(k => present.has(k)), ...[...present].filter(n => !state.nations[n])];
+  $('nations').replaceChildren(...['', ...list].map(n => el('button', { role: 'option', 'data-n': n, onclick: () => setNation(n) }, flag(n), n ? state.nations[n] || n : 'Toutes les nations')));
   renderState();
-  renderList();
+  setNation('');
+  const opened = state.game;
+  api('skins').then(r => { if (state.game === opened) { skins = r; renderList(); } }).catch(() => {}); // la liste reste utilisable pendant ce temps
   tab('export');
   clearView();
 }
 $('c-open').onclick = guard(() => openGame($('c-game').value));
+
+// ---------------------------------------------------------------- largeur du panneau
+function panelWidth(w) {
+  w = Math.round(Math.max(290, Math.min(w, $('tab-export').clientWidth - 560, 900)));
+  $('tab-export').style.setProperty('--panel-w', `${w}px`);
+  return w;
+}
+$('grip').onpointerdown = e => {
+  e.preventDefault();
+  $('grip').setPointerCapture(e.pointerId);
+  $('grip').onpointermove = m => { state.ui.panel = panelWidth($('tab-export').getBoundingClientRect().right - m.clientX); };
+  $('grip').onpointerup = $('grip').onpointercancel = () => {
+    $('grip').onpointermove = $('grip').onpointerup = $('grip').onpointercancel = null;
+    guard(() => api('ui', { panel: state.ui.panel }))();
+  };
+};
+$('grip').onkeydown = e => {
+  const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key];
+  if (d) { state.ui.panel = panelWidth(state.ui.panel + d); guard(() => api('ui', { panel: state.ui.panel }))(); }
+};
+addEventListener('resize', () => { if (state) panelWidth(state.ui.panel); });
 
 // ---------------------------------------------------------------- démarrage
 guard(async () => {
@@ -363,6 +453,7 @@ guard(async () => {
     renderList();
   } }, r)));
   renderState();
+  panelWidth(state.ui.panel);
   viewer = new Viewer($('canvas'), async p => (await request(`/texture?p=${encodeURIComponent(p)}&s=${encodeURIComponent(source)}`)).arrayBuffer(), picked);
   window.viewer = viewer;
   if (!state.suggested) { tab('settings'); return; }

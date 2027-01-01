@@ -54,6 +54,9 @@ class App:
         self.installs = install.Installs(DATA_DIR)
         self.job = {"running": False, "progress": 0, "message": "", "result": None, "error": None, "kind": ""}
         self.built: dict | None = None
+        self.looks: dict[str, mods.BuiltFiles] = {}  # aperçus affichables : « @look » et « @built »
+        self.last: tuple | None = None  # dernière conversion : (signature, résultat)
+        self.convert_lock = threading.Lock()
         self.mods: dict[str, mods.ModFiles] = {}
         self.window = None
 
@@ -79,7 +82,7 @@ class App:
         return {"version": __version__, "game": str(g.root) if g else None, "gameVersion": g.version if g else None, "realm": g.realm if g else None,
                 "resMods": str(g.res_mods) if g else None, "blender": self.blender, "workspace": str(self.workspace),
                 "suggested": self.cfg.get("game") or next((p for p in DEFAULT_GAMES if Path(p, "res", "packages").is_dir()), ""),
-                "nations": NATIONS, "classes": CLASSES, "states": STATES}
+                "ui": {"panel": 340, "wgpdc": True, **self.cfg.get("ui", {})}, "nations": NATIONS, "classes": CLASSES, "states": STATES}
 
     # -- tâches longues -----------------------------------------------------
     def start(self, kind: str, fn) -> dict:
@@ -121,7 +124,7 @@ class App:
             game = GameFiles(path, DATA_DIR, progress)
             progress(0.95, "Lecture des chars")
             self.catalog, self.game = Catalog(game), game
-            self.mods = {}
+            self.mods, self.looks, self.built, self.last = {}, {}, None, None
             self.cfg["game"] = path
             self.save_cfg()
             return self.state()
@@ -135,12 +138,37 @@ class App:
     def api_tanks(self, _):
         return sorted(self._need()[1].tanks.values(), key=lambda t: (t["tier"], t["name"]))
 
+    def api_skins(self, _):
+        """Nombre de styles 3D par char. Long la première fois, puis gardé tant que le jeu ne change pas."""
+        game, catalog = self._need()
+        path, key = DATA_DIR / "skins.json", f"{game.root}|{game.realm}|{game.version}|{len(catalog.tanks)}"
+        try:
+            saved = json.loads(path.read_text("utf-8"))
+            if saved["key"] == key:
+                return saved["skins"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        skins = catalog.skin_counts()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"key": key, "skins": skins}), "utf-8")
+        return skins
+
+    def api_ui(self, a):
+        """Préférences d'affichage."""
+        ui = self.cfg.setdefault("ui", {})
+        if "panel" in a:
+            ui["panel"] = max(290, min(900, int(a["panel"])))
+        if "wgpdc" in a:
+            ui["wgpdc"] = bool(a["wgpdc"])
+        self.save_cfg()
+        return {"ok": True}
+
     def _source(self, source: str | None) -> tuple:
         """(fichiers, catalogue) du jeu, ou du mod choisi s'il y en a un."""
         game, catalog = self._need()
         if not source:
             return game, catalog
-        mod = self.mods.get(source)
+        mod = self.looks.get(source) if source.startswith("@") else self.mods.get(source)
         if mod is None:
             raise GameError("Ce mod n'est plus disponible : actualise la liste.")
         return mod, mods.catalog_for(catalog, mod)
@@ -263,17 +291,37 @@ class App:
                     continue
         return sorted(out, key=lambda p: -p["mtime"])
 
-    def api_convert(self, a):
+    def _convert(self, a: dict, progress=lambda *_: None) -> tuple[dict, dict]:
+        """(résultat, modèle à afficher). Le même fichier avec les mêmes options n'est converti qu'une fois."""
         game, catalog = self._need()
         source = Path(a["file"])
         if not source.is_file():
             raise GameError(f"Fichier introuvable : {source}")
         opts = {k: a.get(k) for k in ("target_skin", "parts", "keep_lods", "gunEffect", "exhaust")}
+        with self.convert_lock:
+            stamps = [(f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in (source, *sorted((source.parent / "textures").glob("*")))]
+            sign = (str(source), json.dumps(opts, sort_keys=True), stamps)
+            if self.last is None or self.last[0] != sign:
+                self.last = (sign, importer.convert(game, catalog, self.db, self.blender, source, opts, progress))
+            r = self.last[1]
+        sel = exporter.load_project(source.parent)["selection"]
+        return r, {**sel, "segments": False, "skin": r["target_skin"]}
+
+    def api_look(self, a):
+        """Aperçu du char tel qu'il sera dans le jeu. N'écrit rien et ne change pas ce qui sera installé."""
+        r, sel = self._convert(a)
+        self.looks["@look"] = mods.BuiltFiles(self.game, r["files"])
+        return {"sel": sel, "source": "@look", "warnings": r["warnings"]}
+
+    def api_convert(self, a):
+        self._need()
 
         def work(progress):
-            r = importer.convert(game, catalog, self.db, self.blender, source, opts, progress)
+            r, sel = self._convert(a, progress)
             self.built = r
-            return {**{k: v for k, v in r.items() if k != "files"}, "files": [{"path": k, "size": len(v)} for k, v in sorted(r["files"].items())]}
+            self.looks["@built"] = mods.BuiltFiles(self.game, r["files"])
+            return {**{k: v for k, v in r.items() if k != "files"}, "sel": sel, "source": "@built",
+                    "files": [{"path": k, "size": len(v)} for k, v in sorted(r["files"].items())]}
         return self.start("convert", work)
 
     def api_preview(self, a):
@@ -284,12 +332,17 @@ class App:
             raise GameError("Ce fichier est binaire.")
         return {"text": data.decode("utf-8")}
 
-    def api_install(self, _):
+    def api_install(self, a):
         game, _c = self._need()
         if not self.built:
             raise GameError("Lance d'abord la conversion.")
         b = self.built
-        return self.installs.install(game, b["project"], b["files"])
+        r = self.installs.install(game, b["project"], b["files"])
+        mine = [p for p in sorted(b["files"]) if p.lower().startswith("vehicles/")]  # un mod contient aussi des textures d'autres chars
+        first = next((p for p in mine if p.split("/")[2] == b["tank"]), mine[0] if mine else "")
+        r["folder"] = str(game.res_mods.joinpath(*first.split("/")[:3]))
+        r["wgpdc"] = install.delete_wgpdc(game.root) if a.get("wgpdc") else "kept"
+        return r
 
     def api_wotmod(self, a):
         if not self.built:

@@ -38,6 +38,7 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('start', () => { this.moved = true; });
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.cache = new Map();
@@ -71,7 +72,7 @@ export class Viewer {
     this.renderer.setSize(b.width, b.height, false);
     this.camera.aspect = b.width / b.height;
     this.camera.updateProjectionMatrix();
-    this.draw();
+    if (this.moved) this.draw(); else this.reset(); // tant que la vue n'a pas été tournée, le char reste cadré en entier
   }
 
   async texture(path, srgb) {
@@ -188,6 +189,7 @@ export class Viewer {
   }
 
   reset() {
+    this.moved = false;
     const box = new THREE.Box3();
     this.root.traverse(o => { if (o.isMesh) box.expandByObject(o); });
     if (box.isEmpty()) return;

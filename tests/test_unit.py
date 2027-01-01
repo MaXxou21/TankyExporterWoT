@@ -124,8 +124,7 @@ def test_mod_overlay(tmp_path):
         assert m.read("vehicles/a/t/x.dds") == b"mod" and m.read("vehicles/a/t/y_hd.dds") == b"y hd" or not m.exists("vehicles/a/t/y_hd.dds")
         assert not m.exists("vehicles/a/t/x_hd.dds")  # la HD d'origine masquerait la modification
         assert m.changed("vehicles/a/T/X.dds") and not m.changed("vehicles/a/t/y.dds")
-        m.close()
-
+    
 
 def test_darkened():
     im = Image.linear_gradient("L").resize((64, 64)).convert("RGB")
@@ -231,3 +230,43 @@ def test_regroup_bones():
     md = {"skinned": True, "flip": False, "origin": "roue", "materials": ["x"], "name": "a"}
     out = importer.regroup([{**md, "key": "m0", "groups": ["A"]}, {**md, "key": "m1", "groups": ["B", "A"]}], arr)
     assert len(out) == 1 and out[0]["groups"] == ["A", "B"] and arr[out[0]["key"] + "_bi"].ravel().tolist() == [0, 0, -1, 1, 0, 0]
+
+
+def test_folder_of_wotmods(tmp_path):
+    from wotexporter import mods
+    sub = tmp_path / "skins" / "été"
+    sub.mkdir(parents=True)
+    install.write_wotmod(tmp_path / "skins" / "a.wotmod", {"vehicles/x/T/a.model": b"1"}, "a")
+    install.write_wotmod(sub / "b.WOTMOD", {"vehicles/x/T/b.model": b"2"}, "b")
+    (sub / "notes.txt").write_text("rien")
+    out = mods.find_sources(None, [str(tmp_path / "skins")], "added")
+    assert [(Path(s["path"]).name, s["added"]) for s in out] == [("skins", True), ("a.wotmod", False), ("b.WOTMOD", False)] and out[0]["archives"] == 2
+    m = mods.ModFiles(SimpleNamespace(), out[2]["path"])
+    assert m.read("vehicles/x/T/b.model") == b"2"
+    (sub / "b.WOTMOD").unlink()  # l'archive ne doit pas rester verrouillée
+
+
+def test_delete_wgpdc(tmp_path):
+    f = tmp_path / "data.wgpdc"
+    f.write_bytes(b"x")
+    (tmp_path / "autre.wgpdc").write_bytes(b"x")
+    assert install.delete_wgpdc(tmp_path) == "deleted" and not f.exists() and (tmp_path / "autre.wgpdc").exists()
+    assert install.delete_wgpdc(tmp_path) == "absent"
+    f.write_bytes(b"x")
+    with f.open("rb"):  # jeu ouvert
+        assert install.delete_wgpdc(tmp_path) == "locked"
+
+
+def test_install_keeps_wgpdc_when_disabled(tmp_path, monkeypatch):
+    from wotexporter import server
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path / "data")
+    game = fake_game(tmp_path)
+    game.root = tmp_path
+    f = tmp_path / "data.wgpdc"
+    f.write_bytes(b"x")
+    app = server.App()
+    app.game, app.catalog = game, object()
+    app.built = {"project": "p", "tank": "T", "files": {"scripts/x.xml": b"1", "vehicles/british/A/b.dds": b"3", "vehicles/russian/T/normal/a.model": b"2"}}
+    r = app.api_install({"wgpdc": False})
+    assert r["wgpdc"] == "kept" and f.exists() and Path(r["folder"]) == game.res_mods / "vehicles" / "russian" / "T"
+    assert app.api_install({"wgpdc": True})["wgpdc"] == "deleted" and not f.exists()

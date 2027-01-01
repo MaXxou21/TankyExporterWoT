@@ -38,14 +38,20 @@
     <div class="filters">
       <input id="q" type="search" placeholder="Rechercher un char" aria-label="Rechercher un char">
       <div class="row">
-        <select id="f-nation" aria-label="Nation"><option value="">Toutes les nations</option></select>
+        <div class="menu"><button id="f-nation" aria-haspopup="listbox" aria-expanded="false">Toutes les nations</button><div id="nations" role="listbox" aria-label="Nation" hidden></div></div>
         <select id="f-class" aria-label="Type"><option value="">Tous les types</option></select>
       </div>
       <div id="tiers" class="tiers" role="group" aria-label="Tiers"></div>
+      <button id="f-skins" aria-pressed="false" title="Afficher seulement les chars qui ont au moins un skin 3D">🎨 Chars avec skins 3D</button>
       <label class="check"><input type="checkbox" id="f-special"> Variantes de modes spéciaux</label>
     </div>
     <div id="tanks" class="tanks" role="listbox" aria-label="Chars"></div>
     <div id="count" class="foot muted"></div>
+  </aside>
+
+  <aside class="list" id="back-list" hidden>
+    <div class="filters"><button id="pick-file">Choisir un autre fichier</button></div>
+    <div id="projects" class="tanks projects"></div>
   </aside>
 
   <section class="view">
@@ -80,29 +86,24 @@
     <button id="go-export" class="primary">Exporter vers Blender</button>
     <div id="export-out"></div>
   </aside>
-</main>
 
-<main id="tab-back" class="page" hidden>
-  <div class="cols">
-    <section>
-      <h1>Renvoyer un modèle dans le jeu</h1>
-      <p class="muted">Enregistre ton travail dans Blender (Ctrl+S), choisis le projet ici, puis convertis.</p>
-      <h2>Projet</h2>
-      <div id="projects" class="projects"></div>
-      <button id="pick-file">Choisir un autre fichier</button>
-    </section>
-    <section id="back-opts" hidden>
-      <h2 id="back-title"></h2>
-      <label>Fichier <select id="b-file"></select></label>
-      <label>Remplacer dans le jeu <select id="b-skin"></select></label>
-      <fieldset><legend>Pièces à remplacer</legend><div id="b-parts" class="wrap"></div></fieldset>
+  <aside class="panel" id="back-opts" hidden>
+    <h2 id="back-title"></h2>
+    <label>Fichier <select id="b-file"></select></label>
+    <button id="b-look" title="À utiliser après avoir enregistré dans Blender (Ctrl+S)">Actualiser l'aperçu</button>
+    <label>Remplacer dans le jeu <select id="b-skin"></select></label>
+    <fieldset><legend>Pièces à remplacer</legend><div id="b-parts" class="wrap"></div></fieldset>
+    <label class="check"><input type="checkbox" id="b-lods"> Garder les modèles du jeu de loin (LOD)</label>
+    <details id="b-more"><summary>Plus de paramètres</summary>
       <label>Effet de tir <select id="b-gunfx"></select></label>
       <label>Fumée d'échappement <select id="b-exhaust"></select></label>
-      <label class="check"><input type="checkbox" id="b-lods"> Garder les modèles du jeu de loin (LOD)</label>
-      <button id="go-convert" class="primary">Convertir et vérifier</button>
-      <div id="convert-out"></div>
-    </section>
-  </div>
+      <label class="check"><input type="checkbox" id="b-wgpdc"> Supprimer data.wgpdc à l'installation</label>
+      <p class="muted">Ce fichier est à la racine du jeu. Sa suppression est définitive.</p>
+    </details>
+    <button id="go-convert" class="primary">Convertir et vérifier</button>
+    <div id="convert-out"></div>
+  </aside>
+  <div id="grip" role="separator" aria-orientation="vertical" aria-label="Largeur du panneau" tabindex="0" title="Glisse pour élargir ou réduire" hidden></div>
 </main>
 
 <main id="tab-mods" class="page" hidden>
