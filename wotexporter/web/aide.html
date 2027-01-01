@@ -176,16 +176,17 @@ Chassis, Turret, Gun     même principe
   <li>Les textures du mod sont remises dans le résultat. Seules celles que tu modifies sont reconverties.</li>
   <li>Si le mod changeait l'effet de tir ou l'échappement, ce choix est conservé. Ses autres changements dans le XML du char ne le sont pas.</li>
 </ul>
-<h3>Récupérer les pièces d'un ancien mod</h3>
-<p>Avec <b>Séparer les pièces ajoutées</b> (coché par défaut), chaque pièce ajoutée au char devient un objet à part dans Blender. Son nom indique la partie du char et la texture d'origine, par exemple <code>Hull_Fauteur_hull_01_02</code>. Les pièces restent rattachées à leur partie : Hull, Turret, Gun ou Chassis.</p>
+<h3>Récupérer les pièces d'un autre char</h3>
+<p>Avec <b>Séparer les pièces</b> (coché par défaut), chaque pièce ajoutée par un mod devient un objet à part dans Blender. Sur un char du jeu, c'est le cas de chaque équipement, roue ou plaque de plus de 30 cm ; les vis et poignées suivent la pièce qui les porte. Son nom indique la partie du char et la texture d'origine, par exemple <code>Hull_Fauteur_hull_01_02</code>. Les pièces restent rattachées à leur partie : Hull, Turret, Gun ou Chassis.</p>
 <p>Pour poser une pièce sur un nouveau char :</p>
 <ol>
-  <li>Exporte l'ancien mod et le nouveau char avec l'application.</li>
-  <li>Ouvre l'ancien mod dans Blender, sélectionne les pièces voulues et fais <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+  <li>Exporte le char d'où vient la pièce (jeu ou mod) et le nouveau char avec l'application.</li>
+  <li>Ouvre le premier dans Blender, sélectionne les pièces voulues et fais <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
   <li>Ouvre le nouveau char dans une autre fenêtre de Blender et fais <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li>
   <li>Les pièces encore sélectionnées, touche <kbd>M</kbd>, puis choisis <b>Hull</b>, <b>Turret</b> ou <b>Gun</b>. Place-les, enregistre et convertis.</li>
 </ol>
-<p>Leurs textures sont copiées automatiquement dans le nouveau mod. Garde le dossier de l'ancien projet jusqu'à la conversion.</p>
+<p>Leurs textures suivent automatiquement. Garde le dossier du premier projet jusqu'à la conversion.</p>
+<p>Blender colle aussi une racine en double, par exemple <code>WOT_Turret.001</code>. Tu peux la laisser. Ne supprime jamais celle du char, sans numéro.</p>
 <ul>
   <li>Des pièces de même matériau qui se touchent restent ensemble. Pour les couper : mode Édition, <kbd>L</kbd> sur la partie voulue, puis <kbd>P</kbd> et <b>Sélection</b>.</li>
   <li>Au retour vers le jeu, les pièces sont regroupées pour ne pas le ralentir. Ton fichier Blender, lui, garde les pièces séparées.</li>

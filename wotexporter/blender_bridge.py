@@ -181,6 +181,7 @@ def build_scene(job, simple):
             me.normals_split_custom_set(data[k + "_nrm"].astype(np.float64).tolist())
             ob = bpy.data.objects.new(md["name"], me)
             ob["wot_skinned"] = bool(md["bones"])
+            ob["wot_from"] = job["project_id"]
             if md.get("origin"):
                 ob["wot_mesh"] = md["origin"]
             col.objects.link(ob)
@@ -389,9 +390,13 @@ def do_extract(job):
                         continue  # squelette d'un autre char : il ne doit pas déplacer les pivots
                     parts[p]["bones"].append({"name": b.name, "head": list(rel @ b.head_local)})
             continue
-        if ob.type not in {"MESH", "CURVE", "SURFACE", "FONT"} or ob.hide_render or any(c.name.startswith("glTF_not_exported") for c in ob.users_collection):
+        if ob.type not in {"MESH", "CURVE", "SURFACE", "FONT"} or any(c.name.startswith("glTF_not_exported") for c in ob.users_collection):
             continue
         p = part_of(ob)
+        if ob.hide_render:
+            if p is not None:
+                warnings.append("« %s » est ignoré : il est désactivé pour le rendu (icône d'appareil photo dans la liste des objets)." % ob.name)
+            continue
         if p is None:
             warnings.append("« %s » est ignoré : il n'est rattaché à aucune pièce. Sélectionne-le, touche M, puis choisis Hull, Turret, Gun ou Chassis." % ob.name)
             continue
@@ -466,6 +471,7 @@ def do_extract(job):
                 materials[m.name] = read_material(m, images)
         skinned = ob.get("wot_skinned")
         parts[p]["meshes"].append({"key": k, "name": ob.name, "materials": names, "groups": groups, "flip": bool(flip), "origin": str(ob.get("wot_mesh") or ""),
+                                   "from": str(ob.get("wot_from") or ""),
                                    "skinned": None if skinned is None else bool(skinned)})
         ev.to_mesh_clear()
     np.savez(os.path.join(out_dir, "arrays.npz"), **arrays)

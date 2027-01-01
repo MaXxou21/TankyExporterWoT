@@ -13,6 +13,7 @@ GAP = 0.02      # deux éléments de même matériau à moins de 2 cm forment un
 SMALL = 24      # sous ce nombre de triangles, un élément isolé rejoint la pièce voisine…
 REACH = 0.25    # … si elle est à moins de 25 cm
 MAX_PIECES = 60  # par matériau
+MAJOR = 0.3     # char du jeu : au-delà de 30 cm, un élément est une pièce à lui seul
 
 
 def _union(n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -174,9 +175,99 @@ def split(part: str, meshes: list[Mesh], originals: list[Mesh]) -> list[tuple[Me
                 m = subset(mesh, sel[lab == k], "")
                 m.name = f"{part}_{label(m)}"
                 out.append((m, True, mesh.name))
+    return _number(out)
+
+
+def _number(out: list[tuple[Mesh, bool, str]]) -> list[tuple[Mesh, bool, str]]:
     count: dict[str, int] = {}
     for m, added, _ in out:
         if added:
             count[m.name] = count.get(m.name, 0) + 1
             m.name = f"{m.name}_{count[m.name]:02d}"
     return out
+
+
+def _distance(pts: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """Distance (points x triangles) à la surface de chaque triangle."""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    best = np.full((len(pts), len(tri)), np.inf)
+    for o, e in ((a, b), (b, c), (c, a)):
+        d = e - o
+        ap = pts[:, None] - o
+        k = np.clip((ap * d).sum(2) / np.maximum((d * d).sum(1), 1e-12), 0, 1)
+        best = np.minimum(best, np.linalg.norm(ap - k[..., None] * d, axis=2))
+    n = np.cross(b - a, c - a)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    h = ((pts[:, None] - a) * n).sum(2)
+    q = pts[:, None] - h[..., None] * n
+    inside = np.ones(best.shape, bool)
+    for o, e in ((a, b), (b, c), (c, a)):
+        inside &= (np.cross(e - o, q - o) * n).sum(2) >= 0
+    return np.where(inside, np.minimum(best, np.abs(h)), best)
+
+
+def _bodies(p: np.ndarray, comp: np.ndarray, limit: int) -> np.ndarray:
+    """Une pièce par élément de bonne taille ; vis, poignées et loquets suivent l'élément sur lequel ils sont posés."""
+    comp = np.unique(comp, return_inverse=True)[1].reshape(-1)
+    n = int(comp.max()) + 1
+    if n == 1:
+        return comp
+    lo, hi = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
+    np.minimum.at(lo, comp, p.min(1))
+    np.maximum.at(hi, comp, p.max(1))
+    diag = np.linalg.norm(hi - lo, axis=1)
+    major = diag >= min(MAJOR, diag.max())
+    if major.sum() > limit:
+        major = diag >= np.sort(diag)[-limit]
+    main = int(np.argmax(np.where(major, np.prod(hi - lo + 0.01, axis=1), 0)))
+    at = np.nonzero(major[comp])[0]
+    tri, own = p[at], comp[at]
+    tlo, thi = tri.min(1), tri.max(1)
+    to = np.arange(n)
+    for i in np.nonzero(~major)[0]:
+        pts = np.unique(p[comp == i].reshape(-1, 3), axis=0)
+        pts = pts[np.linspace(0, len(pts) - 1, min(8, len(pts))).astype(int)]
+        to[i] = main
+        for reach in (0.05, 0.4):
+            near = np.nonzero(((tlo <= hi[i] + reach) & (thi >= lo[i] - reach)).all(1))[0]
+            if len(near):
+                d = _distance(pts, tri[near])
+                who = np.unique(own[near])
+                score = [d[:, own[near] == w].min(1).mean() + (0.01 if w == main else 0) for w in who]
+                to[i] = who[int(np.argmin(score))]
+                break
+    return to[comp]
+
+
+def split_game(part: str, meshes: list[Mesh]) -> list[tuple[Mesh, bool, str]]:
+    """Char du jeu : le corps garde son nom, chaque équipement, roue ou plaque devient un objet."""
+    out: list[tuple[Mesh, bool, str]] = []
+    for mesh in meshes:
+        if not len(mesh.tris):
+            continue
+        if part.startswith("Track") or all("track" in m["identifier"].lower() for m in mesh.materials):
+            out.append((mesh, False, ""))  # une chenille se déforme d'un bloc
+            continue
+        comp = components(mesh.pos, mesh.tris)
+        lab = np.zeros(len(mesh.tris), np.int64)
+        bone = np.zeros(len(mesh.tris), np.int64)
+        if mesh.bone_idx is not None and len(mesh.bones) > 1:  # roues, recul du canon : chaque os a sa pièce
+            first = np.take_along_axis(mesh.bone_idx, mesh.bone_w.argmax(1)[:, None], 1)[:, 0].astype(np.int64)
+            votes = np.zeros((int(comp.max()) + 1, len(mesh.bones)))
+            np.add.at(votes, (np.repeat(comp, 3), first[mesh.tris].reshape(-1)), 1)
+            bone = votes.argmax(1)[comp]
+        p = mesh.pos[mesh.tris].astype(float)
+        present = np.unique(bone)
+        for b in present:
+            sel = bone == b
+            wheel = part == "Chassis" and re.match(r"WD?_", mesh.bones[b]) if mesh.bones else False
+            lab[sel] = (b + 1) * 1_000_000 + (0 if wheel else _bodies(p[sel], comp[sel], max(4, MAX_PIECES // len(present))))
+        ids, lab = np.unique(lab, return_inverse=True)
+        lab = lab.reshape(-1)
+        order = np.argsort(-np.bincount(lab), kind="stable")
+        for rank, k in enumerate(order):
+            m = subset(mesh, lab == k, mesh.name)
+            if rank:
+                m.name = f"{part}_{label(m)}"
+            out.append((m, rank > 0, mesh.name if len(ids) > 1 else ""))
+    return _number(out)

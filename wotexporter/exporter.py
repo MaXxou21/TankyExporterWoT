@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import blender, model, split, textures
+from . import __version__, blender, model, split, textures
 from .catalog import Catalog
 from .gamefiles import GameError, GameFiles
 from .mods import ModFiles, model_files
@@ -118,7 +118,7 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
            formats: list[str], hd: bool = True, progress=lambda *_: None, effects: dict | None = None,
            separate: bool = True) -> dict:
     """`sel` : tank_id, chassis, turret, gun, skin, state, segments. `game` peut être un ModFiles (char déjà modifié) :
-    `separate` sépare alors chaque pièce ajoutée par le mod."""
+    `separate` fait de chaque pièce ajoutée par le mod, ou de chaque équipement du char du jeu, un objet à part."""
     mod = game if isinstance(game, ModFiles) else None
     formats = [f for f in formats if f in ("blend", "fbx", "glb")]
     if not formats:
@@ -146,7 +146,9 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
             continue
         meshes, bones = [], []
         todo = [(mesh, False, "") for mesh in m.meshes]
-        if mod and separate:
+        if separate and not mod:
+            todo = split.split_game(p["part"], m.meshes)
+        elif separate:
             progress(0.05 + 0.25 * i / len(parts), f"Séparation des pièces de {p['part']}")
             try:
                 originals = model.load(mod.base, p["model"]).meshes
@@ -215,7 +217,7 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(mod.read(path))
     pid = uuid.uuid4().hex[:12]
-    project = {"id": pid, "version": 1, "label": folder.name, "tank": tank, "selection": sel, "parts": proj_parts,
+    project = {"id": pid, "version": 1, "app": __version__, "label": folder.name, "tank": tank, "selection": sel, "parts": proj_parts,
                "textures": manifest, "materials": {k: {"identifier": v["identifier"], "fx": v["fx"], "props": v["props"]} for k, v in materials.items()},
                "game_version": game.version, "realm": game.realm, "source": str(mod.path) if mod else None, "effects": effects or {}}
     (folder / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=1), "utf-8")

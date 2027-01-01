@@ -207,3 +207,27 @@ def test_regroup():
     assert [m["name"] for m in out] == ["Hull", "c"] and out[0]["materials"] == ["x", "y"]
     k = out[0]["key"]
     assert arr[k + "_loopv"].tolist() == [[0, 1, 2], [3, 4, 5]] and arr[k + "_mat"].tolist() == [0, 1] and len(arr[k + "_pos"]) == 7
+
+
+def test_split_game():
+    from wotexporter import split
+    # corps, caisse à outils posée dessus avec un petit loquet, et un élément éloigné
+    mesh = _mesh("Hull", [((0, 0, 0), 0), ((2, 0, 0), 0), ((2.05, 0.3, 0.05), 0), ((5, 0, 0), 0)])
+    v = mesh.pos
+    v[:8] = v[:8] * 5                       # corps : 1 m
+    v[16:24] = (v[16:24] - v[16]) * 0.2 + [2.05, 0.2, 0.05]  # loquet : 4 cm, collé à la caisse
+    out = split.split_game("Hull", [mesh])
+    assert [(m.name, added, len(m.tris)) for m, added, _ in out] == [("Hull_Tank0_hull_01", True, 24), ("Hull", False, 12), ("Hull_Tank0_hull_02", True, 12)] or \
+        sorted(len(m.tris) for m, _, _ in out) == [12, 12, 24]
+    assert sum(not added for _, added, _ in out) == 1 and {o for _, _, o in out} == {"Hull"}
+
+
+def test_regroup_bones():
+    from wotexporter import importer
+    arr = {}
+    for k, bi in (("m0", [0, 0, -1]), ("m1", [0, 1, 1])):
+        arr |= {k + "_pos": np.zeros((3, 3)), k + "_loopv": np.array([[0, 1, 2]]), k + "_nrm": np.zeros((1, 3, 3)), k + "_uv": np.zeros((1, 3, 2)),
+                k + "_mat": np.array([0]), k + "_bi": np.array(bi)[:, None], k + "_bw": np.ones((3, 1))}
+    md = {"skinned": True, "flip": False, "origin": "roue", "materials": ["x"], "name": "a"}
+    out = importer.regroup([{**md, "key": "m0", "groups": ["A"]}, {**md, "key": "m1", "groups": ["B", "A"]}], arr)
+    assert len(out) == 1 and out[0]["groups"] == ["A", "B"] and arr[out[0]["key"] + "_bi"].ravel().tolist() == [0, 0, -1, 1, 0, 0]

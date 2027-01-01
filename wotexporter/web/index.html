@@ -9,7 +9,7 @@
 </head>
 <body>
 <header>
-  <strong class="brand">Tanky Exporter WoT</strong>
+  <strong class="brand">Tanky Exporter WoT <small id="ver" class="muted"></small></strong>
   <nav role="tablist">
     <button role="tab" data-tab="export" aria-selected="true">WoT vers Blender</button>
     <button role="tab" data-tab="modded" aria-selected="false">Mods vers Blender</button>
@@ -76,7 +76,7 @@
     <label class="check"><input type="checkbox" data-fmt="glb"> glTF (.glb)</label>
     <label class="check"><input type="checkbox" id="o-hd" checked> Textures HD</label>
     <label class="check"><input type="checkbox" id="o-seg"> Maillons de chenille</label>
-    <label class="check" id="l-split" hidden><input type="checkbox" id="o-split" checked> Séparer les pièces ajoutées</label>
+    <label class="check" title="Chaque équipement devient un objet à part dans Blender. Ils sont regroupés au retour."><input type="checkbox" id="o-split" checked> Séparer les pièces</label>
     <button id="go-export" class="primary">Exporter vers Blender</button>
     <div id="export-out"></div>
   </aside>

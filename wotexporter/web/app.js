@@ -79,7 +79,6 @@ function setMode(name) {
     mode = name;
     clearView();
   }
-  $('l-split').hidden = name !== 'modded';
   if (name === 'modded' && !modded[where] && state.game) guard(loadModded)();
 }
 function clearView() {
@@ -310,6 +309,7 @@ async function loadInstalls() {
 
 // ---------------------------------------------------------------- réglages
 function renderState() {
+  $('ver').textContent = state.version;
   $('status').textContent = state.game ? `${state.realm} ${state.gameVersion}${state.blender ? '' : ', Blender introuvable'}` : 'Aucun jeu ouvert';
   $('c-game').value = state.game || state.suggested;
   $('c-blender').value = state.blender || '';

@@ -169,7 +169,7 @@ def regroup(meshes: list[dict], arr: dict) -> list[dict]:
     fields = ("uv2", "col", "bi")
     groups: dict[tuple, list[dict]] = {}
     for md in meshes:
-        key = (md["origin"], md["skinned"], md["flip"], tuple(md["groups"]), *(f"{md['key']}_{f}" in arr for f in fields)) if md.get("origin") else (md["key"],)
+        key = (md["origin"], md["skinned"], md["flip"], *(f"{md['key']}_{f}" in arr for f in fields)) if md.get("origin") else (md["key"],)
         groups.setdefault(key, []).append(md)
     out = []
     for key, items in groups.items():
@@ -177,6 +177,7 @@ def regroup(meshes: list[dict], arr: dict) -> list[dict]:
             out.append(items[0])
             continue
         names = list(dict.fromkeys(n for md in items for n in (md["materials"] or [None])))
+        bones = list(dict.fromkeys(b for md in items for b in md["groups"]))
         new, at, stack = f"{items[0]['key']}r", 0, {}
         for md in items:
             k = md["key"]
@@ -185,12 +186,14 @@ def regroup(meshes: list[dict], arr: dict) -> list[dict]:
             stack.setdefault("loopv", []).append(arr[k + "_loopv"] + at)
             stack.setdefault("mat", []).append(lut[np.clip(arr[k + "_mat"], 0, len(own) - 1)])
             at += len(arr[k + "_pos"])
+            if k + "_bi" in arr:  # le FBX perd les groupes vides : chaque pièce a sa propre numérotation
+                arr[k + "_bi"] = np.array([*(bones.index(b) for b in md["groups"]), -1])[arr[k + "_bi"]]
             for f in ("pos", "nrm", "uv", "uv2", "col", "bi", "bw"):
                 if f"{k}_{f}" in arr:
                     stack.setdefault(f, []).append(arr[f"{k}_{f}"])
         for f, v in stack.items():
             arr[f"{new}_{f}"] = np.concatenate(v)
-        out.append({**items[0], "key": new, "name": key[0], "materials": names})
+        out.append({**items[0], "key": new, "name": key[0], "materials": names, "groups": bones})
     return out
 
 
@@ -736,6 +739,15 @@ def convert(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str 
             off = from_blender(np.array(e["offset"], float))
             if not name.startswith("Track") and np.abs(off - part["offset"]).max() > 5e-3:
                 report.warn(f"{name} : la racine WOT_{name} a été déplacée. Ce déplacement n'est pas exporté : déplace les maillages, pas la racine.")
+            own = {safe_name(z.name).lower() for z in model.load(game, part["model"]).meshes}
+
+            def original(md):  # les projets d'avant la 1.3 n'ont pas de marque de provenance : seul le nom renseigne
+                if md.get("from"):
+                    return md["from"] == project["id"]
+                return re.sub(r"\.\d{3,}$", "", md["name"]).lower() in own or md.get("origin", "").lower() in own
+            if not any(map(original, e["meshes"])):
+                report.warn(f"{name} : le modèle d'origine du char n'est plus dans le fichier Blender, il sera invisible dans le jeu. "
+                            f"S'il a été effacé par erreur, annule dans Blender ou recommence depuis un nouvel export.")
             e["meshes"] = regroup(e["meshes"], arr)
             dst = targets.get(name)
             if dst is None:
