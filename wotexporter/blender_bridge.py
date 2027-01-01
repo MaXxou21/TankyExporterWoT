@@ -154,6 +154,9 @@ def build_scene(job, simple):
         for md in part["meshes"]:
             k = md["key"]
             pos, tris = data[k + "_pos"], data[k + "_tri"]
+            # Une pièce ajoutée pivote et s'agrandit autour d'elle-même, pas autour du char.
+            centre = (pos.min(0) + pos.max(0)) / 2 if md.get("piece") else np.zeros(3)
+            pos = pos - centre
             me = bpy.data.meshes.new(md["name"])
             me.vertices.add(len(pos))
             me.vertices.foreach_set("co", pos.astype(np.float32).ravel())
@@ -178,8 +181,11 @@ def build_scene(job, simple):
             me.normals_split_custom_set(data[k + "_nrm"].astype(np.float64).tolist())
             ob = bpy.data.objects.new(md["name"], me)
             ob["wot_skinned"] = bool(md["bones"])
+            if md.get("origin"):
+                ob["wot_mesh"] = md["origin"]
             col.objects.link(ob)
             ob.parent = root
+            ob.location = centre.tolist()
             if md["bones"]:
                 groups = [ob.vertex_groups.new(name=b) for b in md["bones"]]
                 bi, bw = data[k + "_bi"], data[k + "_bw"]
@@ -459,7 +465,7 @@ def do_extract(job):
             if m.name not in materials:
                 materials[m.name] = read_material(m, images)
         skinned = ob.get("wot_skinned")
-        parts[p]["meshes"].append({"key": k, "name": ob.name, "materials": names, "groups": groups, "flip": bool(flip),
+        parts[p]["meshes"].append({"key": k, "name": ob.name, "materials": names, "groups": groups, "flip": bool(flip), "origin": str(ob.get("wot_mesh") or ""),
                                    "skinned": None if skinned is None else bool(skinned)})
         ev.to_mesh_clear()
     np.savez(os.path.join(out_dir, "arrays.npz"), **arrays)

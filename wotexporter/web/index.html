@@ -24,6 +24,11 @@
 <main id="tab-export">
   <aside class="list" id="modded-list" hidden>
     <div class="filters">
+      <div class="row" role="group" aria-label="Emplacement des mods">
+        <button data-where="res_mods" aria-pressed="true" title="Tes mods en cours, dans le dossier res_mods du jeu">res_mods</button>
+        <button data-where="mods" aria-pressed="false" title="Les mods finalisés (.wotmod), dans le dossier mods du jeu">mods</button>
+        <button data-where="added" aria-pressed="false" title="Les dossiers et .wotmod que tu as ajoutés">Ajoutés</button>
+      </div>
       <div class="row"><button id="m-folder">Ajouter un dossier</button><button id="m-file">Ajouter un .wotmod</button></div>
       <button id="m-refresh">Actualiser la liste</button>
     </div>
@@ -71,6 +76,7 @@
     <label class="check"><input type="checkbox" data-fmt="glb"> glTF (.glb)</label>
     <label class="check"><input type="checkbox" id="o-hd" checked> Textures HD</label>
     <label class="check"><input type="checkbox" id="o-seg"> Maillons de chenille</label>
+    <label class="check" id="l-split" hidden><input type="checkbox" id="o-split" checked> Séparer les pièces ajoutées</label>
     <button id="go-export" class="primary">Exporter vers Blender</button>
     <div id="export-out"></div>
   </aside>

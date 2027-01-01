@@ -58,7 +58,7 @@ async function job(name, args) {
 }
 
 let state, tanks = [], tank = null, sel = {}, tiers = new Set(), viewer, effects = null, project = null, loadSeq = 0;
-let mode = 'export', source = '', modded = null; // source : mod affiché, vide pour les fichiers du jeu
+let mode = 'export', source = '', modded = {}, where = 'res_mods'; // source : mod affiché, vide pour les fichiers du jeu
 
 // ---------------------------------------------------------------- onglets
 function tab(name) {
@@ -79,7 +79,8 @@ function setMode(name) {
     mode = name;
     clearView();
   }
-  if (name === 'modded' && !modded && state.game) guard(loadModded)();
+  $('l-split').hidden = name !== 'modded';
+  if (name === 'modded' && !modded[where] && state.game) guard(loadModded)();
 }
 function clearView() {
   loadSeq++;
@@ -172,10 +173,14 @@ function picked(h) {
 
 // ---------------------------------------------------------------- chars modifiés
 async function loadModded() {
-  modded = await job('modded', {});
+  modded[where] = await job('modded', { where });
+  renderModded();
+}
+function renderModded() {
+  const list = modded[where] || [];
   const box = $('modded');
   box.replaceChildren();
-  for (const s of modded) {
+  for (const s of list) {
     box.append(el('h3', { title: s.path }, s.name, s.added ? el('button', { title: 'Retirer de la liste, sans supprimer les fichiers', onclick: guard(async () => { await api('mod_source', { path: s.path, remove: true }); await loadModded(); }) }, 'Retirer') : null));
     const line = e => {
       const style = e.skin === 'default' ? 'Char de base' : e.skin.replace(`${e.tank.tag}_`, '').replace(/_/g, ' ');
@@ -189,14 +194,21 @@ async function loadModded() {
     else if (s.unknown.length) box.append(el('p', { class: 'muted' }, `Chars absents de cette version du jeu : ${s.unknown.join(', ')}`));
     else if (!s.tanks.length) box.append(el('p', { class: 'muted' }, 'Aucun char modifié ici.'));
   }
-  if (!modded.length) box.append(el('p', { class: 'muted' }, 'Aucun char modifié dans res_mods ni dans mods. Ajoute un dossier ou un .wotmod.'));
+  if (!list.length) box.append(el('p', { class: 'muted' }, where === 'added' ? 'Ajoute un dossier ou un .wotmod rangé ailleurs sur ton PC.' : `Aucun char modifié dans le dossier ${where} du jeu.`));
   clearView();
 }
+const showWhere = guard(async w => {
+  where = w;
+  for (const b of document.querySelectorAll('[data-where]')) b.setAttribute('aria-pressed', b.dataset.where === w);
+  if (modded[w]) renderModded(); else await loadModded();
+});
+document.querySelectorAll('[data-where]').forEach(b => { b.onclick = () => showWhere(b.dataset.where); });
 const addSource = kind => guard(async () => {
   const { path } = await api('pick', { kind });
   if (!path) return;
   await api('mod_source', { path });
-  await loadModded();
+  delete modded.added;
+  await showWhere('added');
 });
 $('m-folder').onclick = addSource('folder');
 $('m-file').onclick = addSource('mod');
@@ -207,9 +219,9 @@ const notes = (w = [], f = []) => el('ul', { class: 'notes' }, ...f.map(x => el(
 
 $('go-export').onclick = guard(async () => {
   const formats = [...document.querySelectorAll('[data-fmt]:checked')].map(c => c.dataset.fmt);
-  const r = await job('export', { ...sel, formats, hd: $('o-hd').checked, segments: $('o-seg').checked });
+  const r = await job('export', { ...sel, formats, hd: $('o-hd').checked, segments: $('o-seg').checked, split: $('o-split').checked });
   const out = $('export-out');
-  out.replaceChildren(el('p', { class: 'ok' }, 'Export terminé'), el('p', { class: 'muted' }, r.folder));
+  out.replaceChildren(el('p', { class: 'ok' }, 'Export terminé' + (r.pieces ? `, ${r.pieces} pièces séparées` : '')), el('p', { class: 'muted' }, r.folder));
   const act = el('div', { class: 'actions' });
   if (r.files.blend) act.append(el('button', { class: 'primary', onclick: guard(() => api('reveal', { path: r.files.blend, open: true })) }, 'Ouvrir dans Blender'));
   act.append(el('button', { onclick: guard(() => api('reveal', { path: r.folder })) }, 'Ouvrir le dossier'));
@@ -327,7 +339,8 @@ async function saveSettings() {
 $('c-save').onclick = guard(saveSettings);
 async function openGame(path) {
   state = await job('open', { path });
-  effects = project = modded = null;
+  effects = project = null;
+  modded = {};
   $('back-opts').hidden = true;
   tanks = await api('tanks');
   const present = new Set(tanks.map(t => t.nation));

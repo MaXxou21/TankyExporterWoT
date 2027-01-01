@@ -165,7 +165,7 @@ Chassis, Turret, Gun     même principe
 <h2 id="reprendre">Reprendre un char déjà modifié</h2>
 <p>L'onglet <b>Mods vers Blender</b> rouvre des chars modifiés, faits avec cette application ou un autre outil.</p>
 <ol>
-  <li>La liste montre les chars trouvés dans toutes les versions de <code>res_mods</code> et dans les <code>.wotmod</code> du dossier <code>mods</code>. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> ou <b>Ajouter un .wotmod</b>.</li>
+  <li>Choisis où chercher : <b>res_mods</b> (tes mods en cours, affiché en premier), <b>mods</b> (les <code>.wotmod</code> finalisés) ou <b>Ajoutés</b>. Le dossier <code>mods</code> n'est lu que si tu cliques dessus. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> ou <b>Ajouter un .wotmod</b>.</li>
   <li>Choisis un char : le viewer affiche la version modifiée.</li>
   <li>Clique sur <b>Exporter vers Blender</b>, modifie-le, puis reviens par <b>Blender vers WoT</b> comme d'habitude.</li>
 </ol>
@@ -175,6 +175,20 @@ Chassis, Turret, Gun     même principe
   <li>Le projet garde une copie du mod de départ. Tu peux ensuite supprimer ou remplacer l'ancien mod sans rien perdre.</li>
   <li>Les textures du mod sont remises dans le résultat. Seules celles que tu modifies sont reconverties.</li>
   <li>Si le mod changeait l'effet de tir ou l'échappement, ce choix est conservé. Ses autres changements dans le XML du char ne le sont pas.</li>
+</ul>
+<h3>Récupérer les pièces d'un ancien mod</h3>
+<p>Avec <b>Séparer les pièces ajoutées</b> (coché par défaut), chaque pièce ajoutée au char devient un objet à part dans Blender. Son nom indique la partie du char et la texture d'origine, par exemple <code>Hull_Fauteur_hull_01_02</code>. Les pièces restent rattachées à leur partie : Hull, Turret, Gun ou Chassis.</p>
+<p>Pour poser une pièce sur un nouveau char :</p>
+<ol>
+  <li>Exporte l'ancien mod et le nouveau char avec l'application.</li>
+  <li>Ouvre l'ancien mod dans Blender, sélectionne les pièces voulues et fais <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+  <li>Ouvre le nouveau char dans une autre fenêtre de Blender et fais <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li>
+  <li>Les pièces encore sélectionnées, touche <kbd>M</kbd>, puis choisis <b>Hull</b>, <b>Turret</b> ou <b>Gun</b>. Place-les, enregistre et convertis.</li>
+</ol>
+<p>Leurs textures sont copiées automatiquement dans le nouveau mod. Garde le dossier de l'ancien projet jusqu'à la conversion.</p>
+<ul>
+  <li>Des pièces de même matériau qui se touchent restent ensemble. Pour les couper : mode Édition, <kbd>L</kbd> sur la partie voulue, puis <kbd>P</kbd> et <b>Sélection</b>.</li>
+  <li>Au retour vers le jeu, les pièces sont regroupées pour ne pas le ralentir. Ton fichier Blender, lui, garde les pièces séparées.</li>
 </ul>
 <p>C'est aussi la façon de faire passer un ancien mod à la nouvelle version du jeu : exporte-le, puis convertis-le et installe-le sans rien modifier.</p>
 <p class="note">« Textures assombries par l'outil qui l'a créé » : certains anciens outils enregistrent les couleurs trop sombres. L'application te prévient, mais garde ces textures telles quelles.</p>

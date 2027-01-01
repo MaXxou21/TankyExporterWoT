@@ -164,6 +164,36 @@ def build_geometry(arr, md: dict, bones: list[str], skin_w, uv2: bool, colour: b
     return geo, model_pos[np.unique(loopv)], used
 
 
+def regroup(meshes: list[dict], arr: dict) -> list[dict]:
+    """Recolle les pièces séparées à l'export : dans le jeu, chaque objet en plus coûte un affichage."""
+    fields = ("uv2", "col", "bi")
+    groups: dict[tuple, list[dict]] = {}
+    for md in meshes:
+        key = (md["origin"], md["skinned"], md["flip"], tuple(md["groups"]), *(f"{md['key']}_{f}" in arr for f in fields)) if md.get("origin") else (md["key"],)
+        groups.setdefault(key, []).append(md)
+    out = []
+    for key, items in groups.items():
+        if len(items) == 1:
+            out.append(items[0])
+            continue
+        names = list(dict.fromkeys(n for md in items for n in (md["materials"] or [None])))
+        new, at, stack = f"{items[0]['key']}r", 0, {}
+        for md in items:
+            k = md["key"]
+            own = md["materials"] or [None]
+            lut = np.array([names.index(n) for n in own])
+            stack.setdefault("loopv", []).append(arr[k + "_loopv"] + at)
+            stack.setdefault("mat", []).append(lut[np.clip(arr[k + "_mat"], 0, len(own) - 1)])
+            at += len(arr[k + "_pos"])
+            for f in ("pos", "nrm", "uv", "uv2", "col", "bi", "bw"):
+                if f"{k}_{f}" in arr:
+                    stack.setdefault(f, []).append(arr[f"{k}_{f}"])
+        for f, v in stack.items():
+            arr[f"{new}_{f}"] = np.concatenate(v)
+        out.append({**items[0], "key": new, "name": key[0], "materials": names})
+    return out
+
+
 # ------------------------------------------------------------------ matériaux
 class Materials:
     """Retrouve ou fabrique le matériau WoT correspondant à chaque matériau Blender."""
@@ -175,6 +205,7 @@ class Materials:
         self.by_stem = {os.path.splitext(k)[0].lower(): k for k in project["textures"]}
         self._cache: dict[str, str] = {}
         self._changed: dict[str, bool] = {}
+        self._homes: dict[Path, tuple | None] = {}
 
     def _emit(self, im: Image.Image, stem: str, fmt: str | None, key: str) -> str:
         """Encode une image en DDS, une seule fois, et renvoie son chemin dans le jeu."""
@@ -245,6 +276,62 @@ class Materials:
                 return self._emit(im, original.rsplit(".", 1)[0], fmt, "file:" + original)
         return game_path
 
+    def _home(self, src: dict | None) -> tuple | None:
+        """(dossier, projet, fichiers du mod) d'une pièce reprise d'un AUTRE projet, d'après l'emplacement de ses images."""
+        infos = [*(src or {}).get("slots", {}).values(), *(v["image"] for v in (src or {}).get("pbr", {}).values())]
+        for info in infos:
+            if not info or not info.get("path"):
+                continue
+            folder = Path(info["path"]).parent.parent
+            if folder not in self._homes:
+                self._homes[folder] = None
+                if folder.resolve() != self.folder.resolve() and (folder / "project.json").is_file():
+                    try:
+                        other = load_project(folder)
+                        if other.get("id") != self.project.get("id"):  # sinon : simple copie de ce projet
+                            base = getattr(self.g, "base", self.g)
+                            self._homes[folder] = (folder, other, ModFiles(base, folder / "source") if (folder / "source").is_dir() else None)
+                    except GameError:
+                        pass
+            if self._homes[folder]:
+                return self._homes[folder]
+        return None
+
+    def _foreign_slot(self, home: tuple, slot: str, game_path: str, info: dict | None) -> str:
+        """Texture d'une pièce venue d'un autre projet : celle du jeu si elle y existe, sinon copiée dans ce mod."""
+        folder, other, mod = home
+        role = textures.ROLES[slot]
+        fmt = "DXT1" if role == "GMM" else "DXT5" if role in ("ANM", "AO") else None
+        png = next((k for k, v in other["textures"].items() if v["game"].lower() == game_path.lower()), None)
+        stem = os.path.basename(game_path).rsplit(".", 1)[0]
+        file = folder / "textures" / png if png else None
+        swapped = info and (info["dirty"] or (info.get("path") and (png is None or os.path.basename(info["path"]).lower() != png.lower())))
+        if swapped:
+            im = self._open(info)
+            if im is not None:
+                return self._emit(im, info["name"], fmt, f"{'dirty' if info['dirty'] else 'img'}:{info.get('path') or info['name']}")
+        if file and file.is_file() and sha1(file.read_bytes()) != other["textures"][png]["sha1"]:
+            with Image.open(file) as im:
+                return self._emit(im, stem, fmt, f"file:{file}")
+        base = getattr(self.g, "base", self.g)
+        hd = game_path[:-4] + "_hd.dds"
+        if mod and mod.has(game_path) and (mod.changed(game_path) or mod.changed(hd)):
+            key = f"copy:{folder}:{game_path.lower()}"
+            if key not in self._cache:
+                taken = {f.lower() for f in self.files}
+                path, n = f"{self.prefix}/{safe_name(stem)}.dds", 2
+                while path.lower() in taken or self.g.exists(path):
+                    path, n = f"{self.prefix}/{safe_name(stem)}_{n}.dds", n + 1
+                self.files[path] = mod.read(game_path)
+                if mod.has(hd):
+                    self.files[path[:-4] + "_hd.dds"] = mod.read(hd)
+                self._cache[key] = path
+            return self._cache[key]
+        if not base.exists(game_path) and file and file.is_file():
+            with Image.open(file) as im:
+                return self._emit(im, stem, fmt, f"file:{file}")
+        return game_path
+
     def convert(self, name: str | None, skinned: bool, template: dict | None, has_uv2: bool) -> dict:
         src = self.src.get(name) if name else None
         base = src["base"] if src else ""
@@ -261,9 +348,11 @@ class Materials:
         else:
             mat = {"identifier": known["identifier"], "fx": known["fx"], "extra": known.get("extra") or [["collisionFlags", "0"], ["materialKind", "0"]],
                    "props": [list(p) for p in known["props"]]}
+            home = self._home(src)
             for p in mat["props"]:
                 if p[1] == "Texture" and p[0] in textures.ROLES and p[2]:
-                    p[2] = self._slot(p[0], p[2], (src or {}).get("slots", {}).get(p[0]) or self._simple_info(src, p[0]))
+                    info = (src or {}).get("slots", {}).get(p[0]) or self._simple_info(src, p[0])
+                    p[2] = self._foreign_slot(home, p[0], p[2], info) if home else self._slot(p[0], p[2], info)
         self._check_textures(mat)
         return self._fit_shader(mat, skinned, has_uv2, name)
 
@@ -647,6 +736,7 @@ def convert(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str 
             off = from_blender(np.array(e["offset"], float))
             if not name.startswith("Track") and np.abs(off - part["offset"]).max() > 5e-3:
                 report.warn(f"{name} : la racine WOT_{name} a été déplacée. Ce déplacement n'est pas exporté : déplace les maillages, pas la racine.")
+            e["meshes"] = regroup(e["meshes"], arr)
             dst = targets.get(name)
             if dst is None:
                 report.warn(f"{name} n'existe pas dans le style cible : pièce ignorée.")

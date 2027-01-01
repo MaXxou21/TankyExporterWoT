@@ -161,3 +161,49 @@ def test_workspace_change(tmp_path, monkeypatch):
         with pytest.raises(gamefiles.GameError):
             app.api_settings({"workspace": bad})
     assert app.workspace == b
+
+
+def _cube(at, size=0.2):
+    v = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float) * size + at
+    f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    return v, f
+
+
+def _mesh(name, cubes):
+    """cubes : [(position, matériau)]"""
+    from wotexporter import model
+    pos, tris, mat = [], [], []
+    for i, (at, m) in enumerate(cubes):
+        v, f = _cube(np.array(at, float))
+        pos.append(v)
+        tris.append(f + 8 * i)
+        mat += [m] * len(f)
+    pos = np.concatenate(pos)
+    mats = [{"identifier": f"m{i}", "fx": "", "props": [["diffuseMap", "Texture", f"vehicles/x/Tank{i}_hull_AM.dds"]]} for i in range(3)]
+    return model.Mesh(name=name, pos=pos, normal=pos * 0, uv=pos[:, :2], tris=np.concatenate(tris).astype(np.int32), tri_mat=np.array(mat, np.int32),
+                      materials=mats, uv2=None, colour=None, bones=[], bone_idx=None, bone_w=None)
+
+
+def test_split_pieces():
+    from wotexporter import split
+    original = _mesh("Hull", [((0, 0, 0), 0), ((1, 0, 0), 0)])
+    # base intacte + deux pièces éloignées du même matériau (la 2e en deux blocs qui se touchent) + un autre matériau
+    mod = _mesh("Hull", [((0, 0, 0), 0), ((1, 0, 0), 0), ((3, 0, 0), 1), ((3.2, 0, 0), 1), ((5, 0, 0), 1), ((5.21, 0, 0), 1), ((3, 1, 0), 2)])
+    out = split.split("Hull", [mod], [original])
+    assert [(m.name, added, origin, len(m.tris)) for m, added, origin in out] == [
+        ("Hull", False, "Hull", 24), ("Hull_Tank1_hull_01", True, "Hull", 24), ("Hull_Tank1_hull_02", True, "Hull", 24), ("Hull_Tank2_hull_01", True, "Hull", 12)]
+    same = split.split("Hull", [original], [original])
+    assert len(same) == 1 and not same[0][1] and len(same[0][0].tris) == 24
+
+
+def test_regroup():
+    from wotexporter import importer
+    arr = {}
+    for k, n in (("m0", 3), ("m1", 4), ("m2", 3)):
+        arr |= {k + "_pos": np.zeros((n, 3)), k + "_loopv": np.array([[0, 1, 2]]), k + "_nrm": np.zeros((1, 3, 3)), k + "_uv": np.zeros((1, 3, 2)), k + "_mat": np.array([0])}
+    md = {"skinned": False, "flip": False, "groups": []}
+    out = importer.regroup([{**md, "key": "m0", "name": "a", "origin": "Hull", "materials": ["x"]}, {**md, "key": "m1", "name": "b", "origin": "Hull", "materials": ["y"]},
+                            {**md, "key": "m2", "name": "c", "origin": "", "materials": ["x"]}], arr)
+    assert [m["name"] for m in out] == ["Hull", "c"] and out[0]["materials"] == ["x", "y"]
+    k = out[0]["key"]
+    assert arr[k + "_loopv"].tolist() == [[0, 1, 2], [3, 4, 5]] and arr[k + "_mat"].tolist() == [0, 1] and len(arr[k + "_pos"]) == 7

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import blender, model, textures
+from . import blender, model, split, textures
 from .catalog import Catalog
 from .gamefiles import GameError, GameFiles
 from .mods import ModFiles, model_files
@@ -115,8 +115,10 @@ def safe_name(s: str) -> str:
 
 
 def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str | None, workspace: Path, sel: dict,
-           formats: list[str], hd: bool = True, progress=lambda *_: None, effects: dict | None = None) -> dict:
-    """`sel` : tank_id, chassis, turret, gun, skin, state, segments. `game` peut être un ModFiles (char déjà modifié)."""
+           formats: list[str], hd: bool = True, progress=lambda *_: None, effects: dict | None = None,
+           separate: bool = True) -> dict:
+    """`sel` : tank_id, chassis, turret, gun, skin, state, segments. `game` peut être un ModFiles (char déjà modifié) :
+    `separate` sépare alors chaque pièce ajoutée par le mod."""
     mod = game if isinstance(game, ModFiles) else None
     formats = [f for f in formats if f in ("blend", "fbx", "glb")]
     if not formats:
@@ -133,6 +135,7 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
 
     arrays, job_parts, materials, tex_jobs, warnings = {}, [], {}, {}, []
     proj_parts = []
+    added = 0
     keep: set[str] = set()
     for i, p in enumerate(parts):
         progress(0.05 + 0.25 * i / len(parts), f"Lecture de {p['part']}")
@@ -142,7 +145,16 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
             warnings.append(f"{p['part']} ignoré : {exc}")
             continue
         meshes, bones = [], []
-        for mesh in m.meshes:
+        todo = [(mesh, False, "") for mesh in m.meshes]
+        if mod and separate:
+            progress(0.05 + 0.25 * i / len(parts), f"Séparation des pièces de {p['part']}")
+            try:
+                originals = model.load(mod.base, p["model"]).meshes
+            except (GameError, ValueError):
+                originals = []
+            todo = split.split(p["part"], m.meshes, originals)
+        for mesh, piece, origin in todo:
+            added += piece
             key = f"g{len(job_parts)}_{len(meshes)}"
             for k, v in weld(mesh).items():
                 arrays[f"{key}_{k}"] = v
@@ -172,7 +184,8 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
                     materials[name] = {"name": name, "identifier": mat["identifier"], "fx": mat["fx"], "props": mat["props"],
                                        "images": images, "alpha_test": alpha}
             bones += [b for b in mesh.bones if b not in bones]
-            meshes.append({"key": key, "name": safe_name(mesh.name if mesh.name else p["part"]), "materials": names, "bones": mesh.bones})
+            meshes.append({"key": key, "name": safe_name(mesh.name if mesh.name else p["part"]), "materials": names, "bones": mesh.bones,
+                           "piece": piece, "origin": safe_name(origin) if origin else ""})
         job_parts.append({"part": p["part"], "offset": to_blender(np.array(p["offset"], float)).tolist(), "meshes": meshes,
                           "bones": [{"name": b, "head": to_blender(bone_head(m, b)).tolist()} for b in bones], "locators": locators(m)})
         proj_parts.append(p)
@@ -218,7 +231,7 @@ def export(game: GameFiles, catalog: Catalog, db: MaterialDB, blender_exe: str |
     if missing:
         raise GameError(f"Blender n'a pas produit : {', '.join(missing)}")
     progress(1, "Terminé")
-    return {"folder": str(folder), "files": outputs, "warnings": sorted(set(warnings)), "textures": len(manifest)}
+    return {"folder": str(folder), "files": outputs, "warnings": sorted(set(warnings)), "textures": len(manifest), "pieces": added}
 
 
 def load_project(folder: Path) -> dict:

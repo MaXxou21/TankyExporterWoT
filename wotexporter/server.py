@@ -148,13 +148,14 @@ class App:
     def api_tank(self, a):
         return self._source(a.get("source"))[1].detail(a["id"])
 
-    def api_modded(self, _):
-        """Liste des chars déjà modifiés trouvés sur le PC."""
+    def api_modded(self, a):
+        """Chars déjà modifiés d'un seul emplacement : res_mods, mods ou added. Les autres ne sont pas lus."""
         game, _c = self._need()
+        where = a.get("where") or "res_mods"
 
         def work(progress):
             opened, out = {}, []
-            sources = mods.find_sources(game, self.cfg.get("mod_sources", []))
+            sources = mods.find_sources(game, self.cfg.get("mod_sources", []), where)
             for i, s in enumerate(sources):
                 progress(i / max(1, len(sources)), f"Lecture de {s['name']}")
                 try:
@@ -164,7 +165,7 @@ class App:
                     out.append({**s, "tanks": found, "unknown": unknown, "error": None})
                 except (GameError, OSError) as exc:
                     out.append({**s, "tanks": [], "unknown": [], "error": str(exc)})
-            self.mods = opened
+            self.mods = {**self.mods, **opened}
             return [s for s in out if s["tanks"] or s["unknown"] or s["error"] or s["added"]]
         return self.start("modded", work)
 
@@ -242,7 +243,8 @@ class App:
         game, catalog = self._source(a.get("source"))
         sel, formats, hd = self._sel(a), list(a.get("formats") or ["blend"]), bool(a.get("hd", True))
         fx = mods.effects(self.catalog, catalog, sel) if a.get("source") else {}
-        return self.start("export", lambda pr: exporter.export(game, catalog, self.db, self.blender, self.workspace, sel, formats, hd, pr, fx))
+        return self.start("export", lambda pr: exporter.export(game, catalog, self.db, self.blender, self.workspace, sel, formats, hd, pr, fx,
+                                                                  bool(a.get("split", True))))
 
     def api_projects(self, _):
         out = []

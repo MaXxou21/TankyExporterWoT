@@ -202,16 +202,15 @@ def _scan_tank(cat: Catalog, mod: ModFiles, tank_id: str) -> list[dict]:
     return out
 
 
-def find_sources(game: GameFiles, extra: list[str]) -> list[dict]:
-    """Emplacements à examiner : chaque version de res_mods, les .wotmod du jeu, puis ceux ajoutés à la main."""
+def find_sources(game: GameFiles, extra: list[str], where: str = "res_mods") -> list[dict]:
+    """Emplacements à examiner : versions de res_mods (travail en cours), .wotmod du jeu (« mods »), ou ajouts à la main (« added »)."""
+    if where == "added":
+        return [{"path": p, "name": p, "added": True} for p in extra if Path(p).exists()]
+    if where == "mods":
+        root = game.root / "mods"
+        return [{"path": str(f), "name": f"mods\\{f.relative_to(root)}", "added": False} for f in sorted(root.rglob("*.wotmod"))]
     out = []
     res = game.root / "res_mods"
     for d in sorted((p for p in res.glob("*") if p.is_dir()), key=lambda p: [int(x) for x in re.findall(r"\d+", p.name)], reverse=True) if res.is_dir() else ():
         out.append({"path": str(d), "name": f"res_mods\\{d.name}", "added": False})
-    for f in sorted((game.root / "mods").rglob("*.wotmod")):
-        out.append({"path": str(f), "name": f"mods\\{f.relative_to(game.root / 'mods')}", "added": False})
-    known = {s["path"].lower() for s in out}
-    for p in extra:
-        if p.lower() not in known and Path(p).exists():
-            out.append({"path": p, "name": p, "added": True})
     return out

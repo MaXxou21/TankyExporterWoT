@@ -111,3 +111,4 @@ dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: #000a; }
 .dlg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 #dlg-text { margin: 0; padding: 14px; overflow: auto; flex: 1; font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; tab-size: 2; }
+#export-out p, #convert-out p { overflow-wrap: anywhere; }

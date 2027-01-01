@@ -9,7 +9,7 @@ Exporte les chars de World of Tanks vers Blender, puis remet la version modifié
 3. Modifie-le dans Blender et enregistre.
 4. Onglet **Blender vers WoT** : **Convertir et vérifier**, puis **Installer dans le jeu**.
 
-Pour reprendre un char déjà modifié, pars de l'onglet **Mods vers Blender**.
+Pour reprendre un char déjà modifié, pars de l'onglet **Mods vers Blender**. Les pièces ajoutées y sont séparées, pour les réutiliser sur un autre char.
 
 Blender doit être installé. Le guide complet, du débutant à l'avancé, est dans l'onglet **Aide** de l'application ou dans [Guide.html](wotexporter/web/aide.html).
 
@@ -34,6 +34,7 @@ Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extr
 | `wotexporter/catalog.py` | Liste des chars, styles, modules et effets |
 | `wotexporter/exporter.py`, `importer.py`, `blender_bridge.py` | Conversions vers Blender et retour |
 | `wotexporter/mods.py` | Lecture des chars déjà modifiés (`res_mods`, `.wotmod`) |
+| `wotexporter/split.py` | Séparation des pièces ajoutées par un mod |
 | `wotexporter/install.py` | Installation, sauvegarde, `.wotmod` |
 | `wotexporter/server.py`, `web/` | Interface |
 | `tests/` | `python -m pytest tests` |
