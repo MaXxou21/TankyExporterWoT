@@ -45,3 +45,5 @@ Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extr
 | `compiler.bat` | Recrée l'exécutable et le ZIP (Python 3.12 64 bits requis) |
 
 Non testé : l'affichage dans le jeu lancé, et les clients chinois et russe.
+
+by MaXxou & DARKOLA 
