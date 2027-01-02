@@ -8,6 +8,7 @@
 <script type="importmap">{"imports": {"three": "./lib/three.module.js"}}</script>
 </head>
 <body>
+<div id="backdrop" hidden></div>
 <header>
   <strong class="brand">Tanky Exporter WoT <small id="ver" class="muted"></small></strong>
   <nav role="tablist">
@@ -30,18 +31,22 @@
         <button data-where="added" aria-pressed="false" title="Les dossiers et .wotmod que tu as ajoutés">Ajoutés</button>
       </div>
       <div class="row"><button id="m-folder">Ajouter un dossier</button><button id="m-file">Ajouter un .wotmod</button></div>
-      <button id="m-refresh">Actualiser la liste</button>
+      <div id="modded-filters"></div>
+      <div class="row"><label class="check"><input type="checkbox" id="f-wrecks"> Afficher les épaves</label><button id="m-refresh">Actualiser</button></div>
     </div>
     <div id="modded" class="tanks" role="listbox" aria-label="Chars modifiés"></div>
+    <div id="m-count" class="foot muted"></div>
   </aside>
   <aside class="list" id="game-list">
     <div class="filters">
+      <div id="game-filters"><div id="common-filters">
       <input id="q" type="search" placeholder="Rechercher un char" aria-label="Rechercher un char">
       <div class="row">
         <div class="menu"><button id="f-nation" aria-haspopup="listbox" aria-expanded="false">Toutes les nations</button><div id="nations" role="listbox" aria-label="Nation" hidden></div></div>
         <select id="f-class" aria-label="Type"><option value="">Tous les types</option></select>
       </div>
       <div id="tiers" class="tiers" role="group" aria-label="Tiers"></div>
+      </div></div>
       <button id="f-skins" aria-pressed="false" title="Afficher seulement les chars qui ont au moins un skin 3D">🎨 Chars avec skins 3D</button>
       <label class="check"><input type="checkbox" id="f-special"> Variantes de modes spéciaux</label>
     </div>
@@ -55,7 +60,7 @@
   </aside>
 
   <section class="view">
-    <canvas id="canvas"></canvas>
+    <div class="stage"><canvas id="canvas"></canvas><div id="frame" class="frame" hidden></div></div>
     <div id="view-title"></div>
     <div id="view-empty" class="empty"></div>
     <div class="tools">
@@ -63,6 +68,15 @@
       <button data-view="hp" aria-pressed="false">Points d'ancrage</button>
       <button data-view="spin" aria-pressed="false">Rotation</button>
       <button data-view="reset">Recentrer</button>
+      <button id="t-light" aria-pressed="false" title="Orientation du soleil et ambiances des maps">Lumière</button>
+      <button id="t-uv" aria-pressed="false" title="Montre sur la texture le triangle que tu survoles">Texture mapping</button>
+      <button id="t-shot" aria-pressed="false" title="Créer l'icône du jeu ou prendre une capture" hidden>Icône et capture</button>
+    </div>
+    <div id="light" class="float" hidden>
+      <div id="l-presets" class="chips" role="group" aria-label="Ambiance"></div>
+      <label>Orientation <input type="range" id="l-az" min="0" max="359"><output id="l-az-v"></output></label>
+      <label>Hauteur <input type="range" id="l-el" min="0" max="90"><output id="l-el-v"></output></label>
+      <label>Intensité <input type="range" id="l-pw" min="20" max="300" step="5"><output id="l-pw-v"></output></label>
     </div>
     <div id="pick" class="pick" hidden></div>
   </section>
@@ -103,6 +117,34 @@
     <button id="go-convert" class="primary">Convertir et vérifier</button>
     <div id="convert-out"></div>
   </aside>
+  <aside class="panel" id="uv" hidden>
+    <div class="head"><h2>Texture mapping</h2><button id="uv-close">Fermer</button></div>
+    <div class="row"><select id="uv-mat" aria-label="Matériau"></select><select id="uv-tex" aria-label="Texture"></select></div>
+    <canvas id="uv-canvas"></canvas>
+    <p id="uv-info" class="muted"></p>
+  </aside>
+
+  <aside class="panel" id="shot" hidden>
+    <div class="head"><h2>Icône et capture</h2><button id="sh-close">Fermer</button></div>
+    <div class="row" role="group" aria-label="Type d'image"><button data-shot="icon" aria-pressed="true">Icône du jeu</button><button data-shot="photo" aria-pressed="false">Capture</button></div>
+    <button id="sh-game">Angle des icônes du jeu</button>
+    <label>FOV <input type="range" id="sh-fov" min="5" max="90"><output id="sh-fov-v"></output></label>
+    <label>Tourelle <input type="range" id="sh-yaw" min="-180" max="180" value="0"><output id="sh-yaw-v">0°</output></label>
+    <label>Canon <input type="range" id="sh-pitch" min="-30" max="80" value="0"><output id="sh-pitch-v">0°</output></label>
+    <button id="sh-straight">Remettre la tourelle et le canon droits</button>
+    <label class="check"><input type="checkbox" id="sh-shadow" checked> Ombre au sol</label>
+    <div id="sh-icon">
+      <div id="sh-thumbs" class="thumbs"></div>
+      <button id="sh-install" class="primary">Installer l'icône dans le jeu</button>
+    </div>
+    <div id="sh-photo" hidden>
+      <label>Taille <select id="sh-size"><option>1920x1080</option><option>2560x1440</option><option>3840x2160</option><option>420x307</option><option>380x304</option><option>190x152</option><option>120x96</option><option>160x100</option><option>124x31</option><option value="">Personnalisée</option></select></label>
+      <div id="sh-custom" class="row" hidden><input type="number" id="sh-w" min="16" max="8192" value="1000" aria-label="Largeur"><input type="number" id="sh-h" min="16" max="8192" value="1000" aria-label="Hauteur"></div>
+      <button id="sh-save" class="primary">Enregistrer en PNG</button>
+    </div>
+    <div id="sh-out"></div>
+  </aside>
+
   <div id="grip" role="separator" aria-orientation="vertical" aria-label="Largeur du panneau" tabindex="0" title="Glisse pour élargir ou réduire" hidden></div>
 </main>
 
@@ -126,6 +168,20 @@
     <div><button id="c-save">Enregistrer</button></div>
   </div>
   <p id="c-info" class="muted"></p>
+  <h2>Apparence</h2>
+  <div class="form">
+    <div id="th-list" class="chips" role="group" aria-label="Thèmes"></div>
+    <div class="colors">
+      <label>Fond <input type="color" id="th-bg"></label>
+      <label>Panneaux <input type="color" id="th-panel"></label>
+      <label>Texte <input type="color" id="th-text"></label>
+      <label>Accent <input type="color" id="th-accent"></label>
+    </div>
+    <p id="th-warn" class="warn" hidden>Le texte sera difficile à lire sur ces panneaux : choisis des couleurs plus éloignées.</p>
+    <div class="row"><button id="th-image">Choisir une image de fond</button><button id="th-noimage">Retirer l'image</button></div>
+    <label id="th-op">Opacité de l'image <input type="range" id="th-opacity" min="0" max="100"><output id="th-opacity-v"></output></label>
+    <div><button id="th-reset">Revenir au thème d'origine</button></div>
+  </div>
 </main>
 
 <main id="tab-help" hidden><iframe title="Guide" data-src="aide.html"></iframe></main>

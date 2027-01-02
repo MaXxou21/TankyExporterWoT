@@ -5,22 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guide de Tanky Exporter WoT</title>
 <style>
-:root { color-scheme: dark; }
+:root { color-scheme: dark; --line: color-mix(in srgb, var(--panel, #1c2024), var(--text, #e9ecee) 13%); --raise: color-mix(in srgb, var(--panel, #1c2024), var(--text, #e9ecee) 6%); --muted: color-mix(in srgb, var(--panel, #1c2024), var(--text, #e9ecee) 64%); }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a535b transparent; }
 html { scroll-behavior: smooth; scroll-padding-top: 20px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: #15181b; color: #e9ecee; font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
-nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 22px 18px; background: #1c2024; border-right: 1px solid #343b42; font-size: 14px; }
+body { margin: 0; background: var(--bg, #15181b); color: var(--text, #e9ecee); font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 22px 18px; background: var(--panel, #1c2024); border-right: 1px solid var(--line); font-size: 14px; }
 nav strong { display: block; margin: 16px 0 4px; } nav strong:first-child { margin-top: 0; }
-nav a { display: block; padding: 3px 0; color: #b4bec6; text-decoration: none; } nav a:hover { color: #e9ecee; text-decoration: underline; }
+nav a { display: block; padding: 3px 0; color: var(--muted); text-decoration: none; } nav a:hover { color: var(--text, #e9ecee); text-decoration: underline; }
 main { padding: 28px 40px 80px; max-width: 900px; }
-h1 { font-size: 26px; margin: 0 0 8px; } h2 { font-size: 21px; margin: 48px 0 10px; padding-top: 18px; border-top: 1px solid #343b42; } h3 { font-size: 16px; margin: 26px 0 6px; }
-p, li { max-width: 72ch; } li { margin: 5px 0; } a { color: #d9b44a; }
-code { font: 13px "Cascadia Mono", Consolas, monospace; background: #262b30; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
-kbd { font: inherit; font-size: 13px; border: 1px solid #56616a; border-radius: 4px; padding: 0 6px; }
-pre { background: #1c2024; border: 1px solid #343b42; border-radius: 5px; padding: 12px 14px; overflow-x: auto; } pre code { background: none; padding: 0; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid #343b42; } th { color: #9aa5ae; font-weight: 600; }
-.note { background: #2c2718; border: 1px solid #6b5a2a; border-radius: 5px; padding: 10px 14px; }
+h1 { font-size: 26px; margin: 0 0 8px; } h2 { font-size: 21px; margin: 48px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); } h3 { font-size: 16px; margin: 26px 0 6px; }
+p, li { max-width: 72ch; } li { margin: 5px 0; } a { color: var(--accent, #d9b44a); }
+code { font: 13px "Cascadia Mono", Consolas, monospace; background: var(--raise); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+kbd { font: inherit; font-size: 13px; border: 1px solid var(--muted); border-radius: 4px; padding: 0 6px; }
+pre { background: var(--panel, #1c2024); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; overflow-x: auto; } pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); } th { color: var(--muted); font-weight: 600; }
+.note { background: color-mix(in srgb, var(--panel, #1c2024), var(--accent, #d9b44a) 14%); border: 1px solid color-mix(in srgb, var(--panel, #1c2024), var(--accent, #d9b44a) 45%); border-radius: 5px; padding: 10px 14px; }
 @media (max-width: 800px) { body { display: block; } nav { position: static; height: auto; border: 0; } main { padding: 20px; } }
 </style>
 </head>
@@ -95,6 +95,19 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
   <li><b>Ouvrir dans le dossier</b> montre les fichiers du char installés dans <code>res_mods</code>.</li>
 </ul>
 
+<h3>La lumière</h3>
+<p>Dans les trois onglets avec aperçu, le bouton <b>Lumière</b> règle l'orientation et la hauteur du soleil, ainsi que l'intensité de l'éclairage. Les boutons Carélie, Himmelsdorf, Mines… reprennent la couleur du soleil et du ciel de ces maps. Le rendu s'en approche, sans afficher le décor. Ton choix est retenu et n'a aucun effet sur le mod.</p>
+
+<h3 id="icone">L'icône du char et les captures</h3>
+<ol>
+  <li>Dans <b>Blender vers WoT</b>, choisis ton projet puis clique sur <b>Icône et capture</b>.</li>
+  <li><b>Angle des icônes du jeu</b> place la caméra comme sur les icônes d'origine. Tu peux aussi tourner, zoomer et changer le FOV : le cadre en pointillés montre ce qui sera pris.</li>
+  <li>Les réglages <b>Tourelle</b> et <b>Canon</b> les orientent pour l'image. Le modèle installé dans le jeu ne change pas.</li>
+  <li><b>Installer l'icône dans le jeu</b> crée les six tailles (420x307, 380x304, 190x152, 160x100, 120x96 et 124x31) dans <code>res_mods</code>, sous <code>gui/maps/icons/vehicle</code>.</li>
+</ol>
+<p>L'onglet <b>Capture</b> enregistre un PNG sans fond, à la taille de ton choix, dans le sous-dossier <code>captures</code> du dossier de travail.</p>
+<p class="note">Le jeu n'a qu'une icône par char : la tienne s'affiche aussi quand le skin 3D n'est pas monté. Elle se retire depuis <b>Mods installés</b>, à part du modèle. La silhouette d'origine n'est pas modifiée.</p>
+
 <h2 id="retirer">Retirer un mod</h2>
 <p>Ouvre <b>Mods installés</b> et clique sur <b>Désinstaller</b>. Si un autre mod occupait les mêmes emplacements, ses fichiers sont remis en place. Un fichier que tu as changé à la main depuis l'installation est conservé et signalé.</p>
 <p>Installer de nouveau le même projet remplace la version précédente. Un nouvel export du même char crée un nouveau dossier, par exemple <code>R97_Object_140_2</code> : ton travail n'est jamais écrasé.</p>
@@ -137,6 +150,9 @@ Chassis, Turret, Gun     même principe
   <tr><td><code>_AO</code></td><td>Ombres et camouflage</td><td>Occlusion, et masque des zones sans camouflage</td></tr>
 </table>
 
+<h3 id="mapping">Retrouver un endroit du char sur la texture</h3>
+<p>Dans <b>WoT vers Blender</b>, clique sur <b>Texture mapping</b>. Le triangle sous la souris est surligné en orange sur le char et sur la texture, et le morceau auquel il appartient en jaune. Cela marche aussi dans l'autre sens, en survolant la texture. <b>Clique sur une face</b> pour bloquer la sélection : tu peux alors tourner le char, zoomer et changer de texture sans la perdre. Clique à côté du char pour la libérer. Les deux listes changent de matériau et de texture (couleur, relief, brillance, occlusion). Le texte du bas donne le pixel visé et le nombre de fois où cette zone sert sur le char : une zone utilisée deux fois sera peinte des deux côtés.</p>
+
 <h2 id="kitbash">Prendre des pièces d'autres chars</h2>
 <ol>
   <li>Exporte aussi l'autre char : cela crée un second projet.</li>
@@ -174,7 +190,7 @@ Chassis, Turret, Gun     même principe
 <h2 id="reprendre">Reprendre un char déjà modifié</h2>
 <p>L'onglet <b>Mods vers Blender</b> rouvre des chars modifiés, faits avec cette application ou un autre outil.</p>
 <ol>
-  <li>Choisis où chercher : <b>res_mods</b> (tes mods en cours, affiché en premier), <b>mods</b> (les <code>.wotmod</code> finalisés) ou <b>Ajoutés</b>. Le dossier <code>mods</code> n'est lu que si tu cliques dessus. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> (tous les <code>.wotmod</code> du dossier et de ses sous-dossiers sont lus) ou <b>Ajouter un .wotmod</b>.</li>
+  <li>Choisis où chercher : <b>res_mods</b> (tes mods en cours, affiché en premier), <b>mods</b> (les <code>.wotmod</code> finalisés) ou <b>Ajoutés</b>. Le dossier <code>mods</code> n'est lu que si tu cliques dessus. Pour un mod rangé ailleurs, clique sur <b>Ajouter un dossier</b> (tous les <code>.wotmod</code> du dossier et de ses sous-dossiers sont lus) ou <b>Ajouter un .wotmod</b>. La recherche, la nation, le type et le tier trient cette liste. Les épaves sont masquées : coche <b>Afficher les épaves</b> pour les voir.</li>
   <li>Choisis un char : le viewer affiche la version modifiée.</li>
   <li>Clique sur <b>Exporter vers Blender</b>, modifie-le, puis reviens par <b>Blender vers WoT</b> comme d'habitude.</li>
 </ol>

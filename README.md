@@ -11,6 +11,8 @@ Exporte les chars de World of Tanks vers Blender, puis remet la version modifié
 
 Pour reprendre un char déjà modifié, pars de l'onglet **Mods vers Blender**. Les pièces ajoutées y sont séparées, pour les réutiliser sur un autre char.
 
+L'aperçu sert aussi à créer l'icône du char pour le jeu, à prendre des captures sans fond, et à retrouver sur la texture l'endroit survolé. Les couleurs et l'image de fond se changent dans **Réglages**.
+
 Blender doit être installé. Le guide complet, du débutant à l'avancé, est dans l'onglet **Aide** de l'application ou dans [Guide.html](wotexporter/web/aide.html).
 
 ## Envoyer l'application à un ami
@@ -23,6 +25,7 @@ Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extr
 | --- | --- |
 | Projets Blender | `Documents\Tanky Exporter WoT` (modifiable dans Réglages, y compris vers un autre disque). Si `Documents\WOT Exporter` existe déjà, il reste utilisé |
 | Archives `.wotmod` | Dossier `mods` à côté des projets |
+| Captures d'écran | Dossier `captures` à côté des projets |
 | Réglages, sauvegardes, journal d'erreurs | `.wotexporter` dans ton dossier utilisateur |
 | Mods installés | `res_mods\<version>` dans le dossier du jeu |
 
@@ -35,6 +38,7 @@ Envoie seulement `dist\Tanky Exporter WoT.zip`. Il l'extrait (clic droit, **Extr
 | `wotexporter/exporter.py`, `importer.py`, `blender_bridge.py` | Conversions vers Blender et retour |
 | `wotexporter/mods.py` | Lecture des chars déjà modifiés (`res_mods`, `.wotmod`) |
 | `wotexporter/split.py` | Séparation des pièces ajoutées par un mod |
+| `wotexporter/icons.py` | Icônes du jeu et captures |
 | `wotexporter/install.py` | Installation, sauvegarde, `.wotmod` |
 | `wotexporter/server.py`, `web/` | Interface |
 | `tests/` | `python -m pytest tests` |

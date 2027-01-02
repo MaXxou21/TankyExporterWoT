@@ -270,3 +270,69 @@ def test_install_keeps_wgpdc_when_disabled(tmp_path, monkeypatch):
     r = app.api_install({"wgpdc": False})
     assert r["wgpdc"] == "kept" and f.exists() and Path(r["folder"]) == game.res_mods / "vehicles" / "russian" / "T"
     assert app.api_install({"wgpdc": True})["wgpdc"] == "deleted" and not f.exists()
+
+
+def _png64(w, h, fmt="PNG"):
+    import base64
+    import io
+    b = io.BytesIO()
+    Image.new("RGB", (w, h)).save(b, fmt)
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def test_icon_paths_and_install(tmp_path, monkeypatch):
+    import zipfile
+
+    from wotexporter import icons, server
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path / "data")
+    game = fake_game(tmp_path)
+    game.packages = tmp_path / "pk"
+    game.packages.mkdir()
+    with zipfile.ZipFile(game.packages / "gui-part1.pkg", "w") as z:
+        z.writestr("gui/maps/icons/vehicle/small/ussr-R45_IS-7.PNG", b"")
+    tank = {"nation": "ussr", "tag": "R45_IS-7", "name": "IS-7"}
+    rel = icons.paths(tank, icons.game_names(game))
+    assert rel["420x307"].endswith("/420x307/r45_is_7.png") and rel["380x304"].endswith("/x380x304/r45_is_7.png")
+    assert rel["160x100"] == "gui/maps/icons/vehicle/ussr-R45_IS-7.png" and rel["124x31"].endswith("/small/ussr-R45_IS-7.PNG")
+    app = server.App()
+    app.game, app.catalog = game, SimpleNamespace(tanks={"ussr:R45_IS-7": tank})
+    images = {s: _png64(*map(int, s.split("x"))) for s in icons.SIZES}
+    with pytest.raises(gamefiles.GameError):  # mauvaise taille : rien n'est installé
+        app.api_icon({"tank_id": "ussr:R45_IS-7", "images": {**images, "120x96": _png64(10, 10)}})
+    with pytest.raises(gamefiles.GameError):
+        icons.png(_png64(8, 8, "JPEG"))
+    assert not app.installs.items
+    old = game.res_mods / rel["420x307"]
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"ancienne")
+    r = app.api_icon({"tank_id": "ussr:R45_IS-7", "images": images})
+    assert r["backups"] == 1 and all((game.res_mods / p).is_file() for p in rel.values())
+    with Image.open(game.res_mods / rel["160x100"]) as im:
+        assert im.size == (160, 100) and im.format == "PNG"
+    app.api_uninstall({"id": r["id"]})
+    assert old.read_bytes() == b"ancienne" and not (game.res_mods / rel["160x100"]).exists()
+
+
+def test_capture_theme_background(tmp_path, monkeypatch):
+    from wotexporter import server
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path / "data")
+    app = server.App()
+    app.cfg["workspace"] = str(tmp_path / "ws")
+    a, b = (app.api_capture({"name": "a/../b", "image": _png64(30, 20)})["path"] for _ in range(2))
+    assert a != b and Path(a).parent == tmp_path / "ws" / "captures"
+    good = {"bg": "#000000", "panel": "#111111", "text": "#FFFFFF", "accent": "#d9b44a", "opacity": 400}
+    app.api_ui({"theme": good, "light": {"preset": "karelia", "az": 400, "el": -5, "power": 999}})
+    ui = server.App().state()["ui"]
+    assert ui["theme"]["opacity"] == 100 and ui["light"] == {"preset": "karelia", "az": 40, "el": 0, "power": 300} and not ui["background"]
+    with pytest.raises(gamefiles.GameError):
+        app.api_ui({"theme": {**good, "bg": "red;}"}})
+    src = tmp_path / "grand.png"
+    Image.new("RGBA", (4000, 1000), (9, 9, 9, 99)).save(src)
+    app.api_background({"path": str(src)})
+    with Image.open(app.background) as im:
+        assert im.size == (2560, 640)
+    (tmp_path / "faux.png").write_text("non")
+    with pytest.raises(gamefiles.GameError):
+        app.api_background({"path": str(tmp_path / "faux.png")})
+    app.api_background({"remove": True})
+    assert src.exists() and not app.background.exists()

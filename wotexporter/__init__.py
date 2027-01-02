@@ -1,3 +1,3 @@
 """Tanky Exporter WoT : World of Tanks <-> Blender."""
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"

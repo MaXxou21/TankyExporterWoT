@@ -1,9 +1,11 @@
 """Petit serveur HTTP local qui relie l'interface web aux fonctions de l'application."""
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import struct
@@ -11,14 +13,16 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import numpy as np
+from PIL import Image, ImageOps
 
-from . import __version__, blender, exporter, importer, install, mods, model, textures
+from . import __version__, blender, exporter, icons, importer, install, mods, model, textures
 from .catalog import CLASSES, NATIONS, STATES, Catalog
 from .gamefiles import GameError, GameFiles
 
@@ -82,7 +86,8 @@ class App:
         return {"version": __version__, "game": str(g.root) if g else None, "gameVersion": g.version if g else None, "realm": g.realm if g else None,
                 "resMods": str(g.res_mods) if g else None, "blender": self.blender, "workspace": str(self.workspace),
                 "suggested": self.cfg.get("game") or next((p for p in DEFAULT_GAMES if Path(p, "res", "packages").is_dir()), ""),
-                "ui": {"panel": 340, "wgpdc": True, **self.cfg.get("ui", {})}, "nations": NATIONS, "classes": CLASSES, "states": STATES}
+                "ui": {"panel": 340, "wgpdc": True, **self.cfg.get("ui", {}), "background": self.background.is_file()},
+                "nations": NATIONS, "classes": CLASSES, "states": STATES}
 
     # -- tâches longues -----------------------------------------------------
     def start(self, kind: str, fn) -> dict:
@@ -160,8 +165,61 @@ class App:
             ui["panel"] = max(290, min(900, int(a["panel"])))
         if "wgpdc" in a:
             ui["wgpdc"] = bool(a["wgpdc"])
+        if "light" in a:
+            x = a["light"]
+            ui["light"] = {"preset": str(x["preset"])[:30], "az": int(x["az"]) % 360, "el": max(0, min(90, int(x["el"]))),
+                           "power": max(20, min(300, int(x.get("power", 100))))}
+        if "theme" in a:
+            x = a["theme"]
+            colours = {k: str(x[k]).lower() for k in ("bg", "panel", "text", "accent")}
+            if not all(re.fullmatch(r"#[0-9a-f]{6}", c) for c in colours.values()):
+                raise GameError("Couleur illisible.")
+            ui["theme"] = {**colours, "opacity": max(0, min(100, int(x["opacity"])))}
         self.save_cfg()
         return {"ok": True}
+
+    @property
+    def background(self) -> Path:
+        return DATA_DIR / "fond.jpg"
+
+    def api_background(self, a):
+        """Image de fond : une copie réduite est gardée, l'originale peut être déplacée ou supprimée ensuite."""
+        if a.get("remove"):
+            self.background.unlink(missing_ok=True)
+            return {"ok": True}
+        try:
+            with Image.open(a["path"]) as src:
+                im = ImageOps.exif_transpose(src).convert("RGB")
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise GameError("Cette image est illisible. Choisis un fichier PNG, JPG, WEBP ou BMP.") from exc
+        im.thumbnail((2560, 1600))
+        self.background.parent.mkdir(parents=True, exist_ok=True)
+        im.save(self.background, "JPEG", quality=88)
+        return {"ok": True}
+
+    def api_icon(self, a):
+        """Installe les icônes d'un char dans res_mods, avec sauvegarde comme un mod."""
+        game, catalog = self._need()
+        tank = catalog.tanks.get(a["tank_id"])
+        if tank is None:
+            raise GameError("Char inconnu.")
+        rel = icons.paths(tank, icons.game_names(game))
+        files = {rel[s]: icons.png(a["images"][s], s) for s in icons.SIZES}
+        r = self.installs.install(game, f"Icone {exporter.safe_name(tank['tag'])}", files)
+        return {**r, "folder": str(game.res_mods.joinpath(*icons.ROOT.strip("/").split("/"))), "files": sorted(files)}
+
+    def api_capture(self, a):
+        """Enregistre une capture de l'aperçu dans le dossier de travail."""
+        data = icons.png(a["image"])
+        folder = self.workspace / "captures"
+        folder.mkdir(parents=True, exist_ok=True)
+        base, n = f"{exporter.safe_name(a.get('name') or 'capture')}_{time.strftime('%Y%m%d-%H%M%S')}", 1
+        path = folder / f"{base}.png"
+        while path.exists():
+            n += 1
+            path = folder / f"{base}_{n}.png"
+        path.write_bytes(data)
+        return {"path": str(path)}
 
     def _source(self, source: str | None) -> tuple:
         """(fichiers, catalogue) du jeu, ou du mod choisi s'il y en a un."""
@@ -260,12 +318,19 @@ class App:
         head += b" " * (-len(head) % 4)
         return struct.pack("<I", len(head)) + head + b"".join(blobs)
 
-    def texture(self, path: str, source: str | None = None) -> bytes:
+    def texture(self, path: str, source: str | None = None, flat: bool = False) -> bytes:
+        """DDS brut pour le GPU, ou PNG opaque si `flat` : les canaux alpha du jeu ne sont pas de la transparence."""
         game, _ = self._source(source)
         src = textures.best_path(game, path, False)
         if src is None:
             raise GameError(f"Texture absente : {path}")
-        return game.read(src)
+        data = game.read(src)
+        if not flat:
+            return data
+        im, out = textures.decode(data).convert("RGB"), io.BytesIO()
+        im.thumbnail((2048, 2048))
+        im.save(out, "PNG", compress_level=1)
+        return out.getvalue()
 
     def api_export(self, a):
         game, catalog = self._source(a.get("source"))
@@ -423,7 +488,8 @@ class App:
         if a.get("kind") == "folder":
             r = self.window.create_file_dialog(webview.FileDialog.FOLDER)
         else:
-            types = {"blender": ("Blender (blender.exe)",), "model": ("Fichiers Blender (*.blend;*.fbx;*.glb;*.gltf)",), "mod": ("Mod WoT (*.wotmod;*.zip)",)}[a.get("kind", "model")]
+            types = {"blender": ("Blender (blender.exe)",), "model": ("Fichiers Blender (*.blend;*.fbx;*.glb;*.gltf)",), "mod": ("Mod WoT (*.wotmod;*.zip)",),
+                     "image": ("Images (*.png;*.jpg;*.jpeg;*.webp;*.bmp)",)}[a.get("kind", "model")]
             r = self.window.create_file_dialog(webview.FileDialog.OPEN, file_types=types if a.get("kind") != "blender" else ("Blender (*.exe)",))
         return {"path": (r[0] if isinstance(r, (list, tuple)) else r) if r else ""}
 
@@ -485,7 +551,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/texture":
             if not self._allowed():
                 return self._send(403, b"{}", "application/json")
-            return self._run(lambda: self.app.texture(parse_qs(url.query)["p"][0], parse_qs(url.query).get("s", [""])[0]))
+            q = parse_qs(url.query)
+            return self._run(lambda: self.app.texture(q["p"][0], q.get("s", [""])[0], "flat" in q))
+        if url.path == "/background":
+            if not self._allowed():
+                return self._send(403, b"{}", "application/json")
+            return self._run(self.app.background.read_bytes)
         root = web_dir().resolve()
         f = (root / (unquote(url.path).lstrip("/") or "index.html")).resolve()
         if not f.is_relative_to(root) or not f.is_file():
@@ -495,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(min(n, 1 << 20))
+        raw = self.rfile.read(min(n, (64 if self._allowed() else 1) << 20))  # les captures d'écran passent par ici
         if not self._allowed():
             return self._send(403, b'{"error":"refus"}', "application/json")
         name = urlsplit(self.path).path.removeprefix("/api/")
